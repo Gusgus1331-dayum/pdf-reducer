@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace PdfReducer
+{
+    static class Program
+    {
+        [STAThread]
+        static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm(args));
+        }
+    }
+
+    sealed class MainForm : Form
+    {
+        const string Releases = "https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest";
+        static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+        static readonly string SettingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PDF Reducer", "settings.txt");
+
+        readonly FileList list = new FileList();
+        readonly LevelTile[] tiles = new LevelTile[3];
+        readonly RadioButton same = new RadioButton(), other = new RadioButton();
+        readonly FlatBtn go = new FlatBtn { Primary = true }, pick = new FlatBtn();
+        readonly LinkLabel add, clear, help, update;
+        readonly Label status = new Label();
+        readonly Panel guide = new Panel();
+        string folder = "", lastFolder;
+        volatile bool cancel;
+        bool working, closing;
+
+        public MainForm(string[] args)
+        {
+            using (Graphics g = CreateGraphics()) Theme.Scale = g.DpiX / 96f;
+            Text = "PDF Reducer";
+            Font = Theme.Font(9.75f);
+            BackColor = Color.White; ForeColor = Theme.Ink;
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(Theme.Px(440), Theme.Px(620));
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+
+            Heading("Kecilkan ukuran PDF", 24, 18, 280, 14f);
+            help = Link("Cara pakai", 316, 24, 100, true);
+            help.LinkClicked += (s, e) => ShowGuide(true);
+
+            Place(list, 24, 62, 392, 192);
+            list.ItemHeight = Theme.Px(50); list.AllowDrop = true; list.Cursor = Cursors.Hand;
+            list.AccessibleName = "Daftar PDF";
+            list.MouseClick += (s, e) => { if (list.Items.Count == 0) Browse(); };
+            list.KeyDown += (s, e) =>
+            {
+                if (list.Items.Count == 0 && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)) Browse();
+                else if (e.KeyCode == Keys.Delete && !working && list.SelectedIndex >= 0) { list.Items.RemoveAt(list.SelectedIndex); Sync(); }
+            };
+            AllowDrop = true;
+            foreach (Control c in new Control[] { this, list })
+            {
+                c.DragEnter += (s, e) => { bool ok = !working && e.Data.GetDataPresent(DataFormats.FileDrop); e.Effect = ok ? DragDropEffects.Copy : DragDropEffects.None; list.Over = ok; };
+                c.DragLeave += (s, e) => list.Over = false;
+                c.DragDrop += (s, e) => { list.Over = false; AddFiles((string[])e.Data.GetData(DataFormats.FileDrop)); };
+            }
+            add = Link("Tambah PDF", 24, 260, 120, false); add.LinkClicked += (s, e) => Browse();
+            clear = Link("Kosongkan daftar", 266, 260, 150, true); clear.LinkClicked += (s, e) => { list.Items.Clear(); Sync(); };
+
+            Heading("Seberapa kecil?", 24, 294, 300, 9.75f);
+            var levels = new Panel(); Place(levels, 24, 318, 392, 60);
+            string[] names = { "Ringan", "Sedang", "Maksimal" }, hints = { "Untuk dicetak", "Untuk email, WA", "Ukuran terkecil" };
+            for (int i = 0; i < 3; i++)
+            {
+                var t = tiles[i] = new LevelTile { Text = names[i], Hint = hints[i], AccessibleDescription = hints[i], Font = Theme.Font(9.75f, true) };
+                t.SetBounds(Theme.Px(i * 134), 0, Theme.Px(124), Theme.Px(60));
+                levels.Controls.Add(t);
+            }
+
+            Heading("Simpan hasil di", 24, 396, 300, 9.75f);
+            var places = new Panel(); Place(places, 24, 418, 392, 64);
+            same.Text = "Folder yang sama dengan file asli"; same.SetBounds(0, 0, Theme.Px(392), Theme.Px(28));
+            other.SetBounds(0, Theme.Px(32), Theme.Px(276), Theme.Px(28)); other.AutoEllipsis = true;
+            pick.Text = "Pilih folder"; pick.SetBounds(Theme.Px(284), Theme.Px(30), Theme.Px(108), Theme.Px(32));
+            places.Controls.AddRange(new Control[] { same, other, pick });
+            pick.Click += (s, e) => PickFolder();
+
+            Place(go, 24, 500, 392, 46); go.Font = Theme.Font(11f, true);
+            go.Click += (s, e) => Go();
+            Place(status, 24, 554, 392, 22); status.ForeColor = Theme.Soft; status.AutoEllipsis = true;
+            var version = new Version(Application.ProductVersion);
+            var v = new Label { Text = "Versi " + version.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 588, 150, 20);
+            update = Link("Cek versi baru", 266, 588, 150, true); update.Font = Theme.Font(8.25f);
+            update.LinkClicked += (s, e) => Open(Releases);
+
+            BuildGuide();
+            LoadSettings();
+            // Dipasang setelah pengaturan dimuat supaya tidak langsung terpicu.
+            foreach (var t in tiles) t.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) Changed(); };
+            other.CheckedChanged += (s, e) => { if (other.Checked && folder == "" && !PickFolder()) same.Checked = true; Changed(); };
+            AddFiles(args);
+            Sync();
+        }
+
+        // ---- penyusun tampilan ----
+        void Place(Control c, int x, int y, int w, int h, Control parent = null)
+        {
+            c.SetBounds(Theme.Px(x), Theme.Px(y), Theme.Px(w), Theme.Px(h));
+            (parent ?? this).Controls.Add(c);
+        }
+        Label Heading(string text, int x, int y, int w, float size, Control parent = null)
+        {
+            var l = new Label { Text = text, Font = Theme.Font(size, true), ForeColor = Theme.Ink };
+            l.Margin = l.Padding = Padding.Empty;
+            Place(l, x - 3, y, w, size > 10 ? 32 : 22, parent);
+            return l;
+        }
+        LinkLabel Link(string text, int x, int y, int w, bool right, Control parent = null)
+        {
+            var l = new LinkLabel { Text = text, LinkColor = Theme.Green, ActiveLinkColor = Theme.GreenDark, LinkBehavior = LinkBehavior.HoverUnderline, TextAlign = right ? ContentAlignment.TopRight : ContentAlignment.TopLeft };
+            Place(l, right ? x + 3 : x - 3, y, w, 22, parent);
+            return l;
+        }
+
+        void BuildGuide()
+        {
+            guide.BackColor = Color.White; guide.Visible = false; guide.AutoScroll = true;
+            Heading("Cara pakai", 24, 18, 280, 14f, guide);
+            string[,] steps = {
+                { "1. Masukkan PDF", "Tarik file PDF ke kotak di jendela utama, atau klik kotaknya. Boleh beberapa file sekaligus." },
+                { "2. Pilih seberapa kecil", "Sedang cocok untuk kebanyakan file. Pilih Ringan kalau mau dicetak, Maksimal kalau ukurannya harus sekecil mungkin." },
+                { "3. Pilih tempat simpan", "Hasil bisa disimpan di folder file asli atau di folder pilihanmu. Pilihan ini diingat untuk berikutnya." },
+                { "4. Klik Kecilkan PDF", "Hasilnya jadi file baru berakhiran \"-kecil\". File aslimu tidak diubah." },
+            };
+            int y = 66;
+            for (int i = 0; i < 4; i++)
+            {
+                Heading(steps[i, 0], 24, y, 392, 10f, guide);
+                Place(new Label { Text = steps[i, 1], ForeColor = Theme.Soft }, 21, y + 22, 395, 58, guide);
+                y += 88;
+            }
+            Heading("Perlu diketahui", 24, y + 4, 392, 10f, guide);
+            Place(new Label { ForeColor = Theme.Soft, Text = "PDF yang isinya hanya teks biasanya cuma mengecil sedikit. PDF berkata sandi harus dibuka kuncinya dulu. Semua diproses di komputer ini, tanpa internet." }, 21, y + 26, 395, 60, guide);
+            var back = new FlatBtn { Primary = true, Text = "Kembali", Font = Theme.Font(11f, true) };
+            back.Click += (s, e) => ShowGuide(false);
+            Place(back, 24, 536, 392, 46, guide);
+            guide.SetBounds(0, 0, ClientSize.Width, ClientSize.Height);
+            Controls.Add(guide);
+        }
+        void ShowGuide(bool on)
+        {
+            foreach (Control c in Controls) if (c != guide) c.Visible = !on;
+            guide.Visible = on;
+            if (!on) { Sync(); help.Focus(); }
+        }
+        protected override bool ProcessCmdKey(ref Message m, Keys k)
+        {
+            if (k == Keys.Escape && guide.Visible) { ShowGuide(false); return true; }
+            if (k == (Keys.Control | Keys.O) && !working && !guide.Visible) { Browse(); return true; }
+            return base.ProcessCmdKey(ref m, k);
+        }
+
+        // ---- file ----
+        static string Human(long bytes)
+        {
+            double n = bytes >= 1000000 ? bytes / 1e6 : bytes / 1e3;
+            return n.ToString(n < 10 ? "0.#" : "0", Id) + (bytes >= 1000000 ? " MB" : " KB");
+        }
+        void Browse()
+        {
+            using (var d = new OpenFileDialog { Multiselect = true, Filter = "File PDF|*.pdf", Title = "Pilih PDF" })
+                if (d.ShowDialog(this) == DialogResult.OK) AddFiles(d.FileNames);
+        }
+        void AddFiles(string[] paths)
+        {
+            int skipped = 0;
+            foreach (string p in paths)
+            {
+                bool have = false;
+                foreach (Item i in list.Items) have |= string.Equals(i.Path, p, StringComparison.OrdinalIgnoreCase);
+                if (have) continue;
+                if (!p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || !File.Exists(p)) { skipped++; continue; }
+                long size = new FileInfo(p).Length;
+                list.Items.Add(new Item { Path = Path.GetFullPath(p), Name = Path.GetFileName(p), Size = size, Detail = Human(size) });
+            }
+            Sync();
+            if (skipped > 0) status.Text = skipped + " file dilewati karena bukan PDF.";
+        }
+        // Pilihan berubah: file yang sudah selesai boleh dikerjakan lagi.
+        void Changed()
+        {
+            foreach (Item i in list.Items) { i.Done = i.Failed = false; i.Right = ""; i.Detail = Human(i.Size); i.Output = null; }
+            SaveSettings();
+            Sync();
+        }
+        int Pending() { int n = 0; foreach (Item i in list.Items) if (!i.Done) n++; return n; }
+        bool AnyOutput() { foreach (Item i in list.Items) if (i.Output != null) return true; return false; }
+
+        void Sync()
+        {
+            int n = Pending();
+            bool any = list.Items.Count > 0;
+            go.Text = working ? "Batalkan" : !any ? "Pilih PDF" : n > 0 || !AnyOutput() ? (n > 1 ? "Kecilkan " + n + " PDF" : "Kecilkan PDF") : "Buka folder hasil";
+            go.Enabled = working || !any || n > 0 || AnyOutput();
+            add.Visible = clear.Visible = any && !working && !guide.Visible;
+            foreach (var t in tiles) t.Enabled = !working;
+            same.Enabled = other.Enabled = pick.Enabled = !working;
+            other.Text = folder == "" ? "Folder lain" : folder;
+            list.Cursor = any ? Cursors.Default : Cursors.Hand;
+            if (!working && n > 0) status.Text = "";
+            list.Invalidate();
+        }
+
+        // ---- tempat simpan dan pengaturan ----
+        bool PickFolder()
+        {
+            string p = FolderPicker.Pick(this, folder != "" ? folder : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            if (string.IsNullOrEmpty(p)) return false;
+            folder = p;
+            if (other.Checked) Changed(); else other.Checked = true;
+            return true;
+        }
+        void LoadSettings()
+        {
+            int level = 1; bool useFolder = false;
+            try
+            {
+                string[] s = File.ReadAllLines(SettingsFile);
+                if (s.Length >= 3) { int.TryParse(s[0], out level); useFolder = s[1] == "folder"; if (Directory.Exists(s[2])) folder = s[2]; }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            tiles[level >= 0 && level < 3 ? level : 1].Checked = true;
+            other.Checked = useFolder && folder != ""; same.Checked = !other.Checked;
+        }
+        void SaveSettings()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
+                File.WriteAllLines(SettingsFile, new[] { ((int)Chosen()).ToString(), other.Checked ? "folder" : "same", folder });
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        Level Chosen() { return tiles[0].Checked ? Level.Ringan : tiles[2].Checked ? Level.Maksimal : Level.Sedang; }
+
+        // ---- kerja ----
+        void Go()
+        {
+            if (working) { cancel = true; go.Enabled = false; status.Text = "Membatalkan"; return; }
+            if (list.Items.Count == 0) { Browse(); return; }
+            if (Pending() == 0) { Open(lastFolder); return; }
+            var todo = new List<Item>();
+            foreach (Item i in list.Items) if (!i.Done) todo.Add(i);
+            Level level = Chosen(); string target = other.Checked ? folder : null;
+            working = true; cancel = false; Sync();
+            new Thread(() => Work(todo, level, target)) { IsBackground = true }.Start();
+        }
+        void Work(List<Item> todo, Level level, string target)
+        {
+            long before = 0, after = 0; int ok = 0, n = 0;
+            foreach (Item it in todo)
+            {
+                if (cancel) break;
+                string prefix = todo.Count > 1 ? "File " + ++n + " dari " + todo.Count + ", " : "";
+                int last = -1;
+                Ui(() => { it.Detail = "Sedang dikecilkan"; it.Failed = false; status.Text = prefix + "membaca file"; list.Invalidate(); });
+                string detail, right = ""; bool failed = false; ReduceResult r = null;
+                try
+                {
+                    r = Reducer.Run(it.Path, target ?? Path.GetDirectoryName(it.Path), level,
+                        p => { int pc = (int)(p * 100); if (pc != last) { last = pc; Ui(() => status.Text = prefix + pc + "%"); } }, () => cancel);
+                    if (r.Output == null) detail = Human(r.Before) + ", sudah sekecil mungkin di tingkat ini";
+                    else
+                    {
+                        detail = Human(r.Before) + " menjadi " + Human(r.After) + (r.Signed ? ". Tanda tangan digital tidak berlaku di hasil" : "");
+                        right = "-" + Math.Round(100 - 100.0 * r.After / r.Before) + "%";
+                        before += r.Before; after += r.After; ok++;
+                    }
+                }
+                catch (OperationCanceledException) { Ui(() => { it.Detail = Human(it.Size); list.Invalidate(); }); break; }
+                catch (PdfLockedException) { failed = true; detail = "Dikunci kata sandi. Buka kuncinya dulu"; }
+                catch (UnauthorizedAccessException) { failed = true; detail = "Tidak boleh menyimpan di folder ini. Pilih folder lain"; }
+                catch (OutOfMemoryException) { failed = true; detail = "Terlalu besar untuk memori komputer ini"; }
+                catch (IOException e) { failed = true; detail = e is FileNotFoundException || e is DirectoryNotFoundException ? "File atau foldernya tidak ditemukan" : "Gagal dibaca atau disimpan. Cek sisa ruang disk"; }
+                catch (Exception) { failed = true; detail = "PDF ini rusak atau tidak bisa dibaca"; }
+                Ui(() =>
+                {
+                    it.Done = !failed; it.Failed = failed; it.Detail = detail; it.Right = right;
+                    if (r != null && r.Output != null) { it.Output = r.Output; lastFolder = Path.GetDirectoryName(r.Output); }
+                    list.Invalidate();
+                });
+            }
+            // Kembalikan memori ke Windows setelah selesai.
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            Ui(() =>
+            {
+                working = false; Sync();
+                status.Text = cancel ? "Dibatalkan." : ok > 0 ? "Selesai. Hemat " + Human(before - after) + "." : "Tidak ada file yang dikecilkan.";
+                if (closing) Close();
+            });
+        }
+        void Ui(Action a) { try { BeginInvoke(a); } catch (InvalidOperationException) { } }
+
+        // Tunggu pekerjaan berhenti supaya tidak ada file sementara yang tertinggal.
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (working && e.CloseReason == CloseReason.UserClosing) { closing = cancel = true; e.Cancel = true; Hide(); }
+            base.OnFormClosing(e);
+        }
+        void Open(string what)
+        {
+            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true }).Dispose(); }
+            catch (Exception) { status.Text = "Tidak bisa membuka " + what; }
+        }
+    }
+}

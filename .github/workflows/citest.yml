@@ -1,0 +1,25 @@
+name: citest
+on: { push: { branches: [ci-test] } }
+permissions: { contents: write }
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir res
+          dotnet build windows -c Release -o out *>&1 | Tee-Object res/build.txt; if($LASTEXITCODE){"BUILD FAIL">>res/build.txt}
+          dotnet build citest -c Release -o tout *>&1 | Out-File res/tbuild.txt
+          Get-ChildItem out >> res/build.txt
+      - continue-on-error: true
+        run: powershell -File citest/ui.ps1 *>&1 | Out-File res/ui.txt
+      - continue-on-error: true
+        run: |
+          git clone -q --depth 1 --filter=blob:limit=1500k --sparse https://github.com/mozilla/pdf.js; cd pdf.js; git sparse-checkout set test/pdfs; cd ..
+          Get-ChildItem pdf.js/test/pdfs/*.pdf | ForEach-Object -Begin {$b=@()} -Process {$b+=$_.FullName; if($b.Count -eq 50){,$b;$b=@()}} -End {,$b} | ForEach-Object -ThrottleLimit 4 -Parallel { & ./tout/T.exe corp Maksimal @_ } | Out-File res/corpus.txt
+          & ./tout/T.exe corp Sedang (Get-ChildItem citest/pdf/*.pdf).FullName | Out-File res/mine.txt
+          tar -czf res/corp.tgz corp
+      - run: |
+          git config user.name ci; git config user.email ci@localhost
+          git checkout --orphan ci-out; git rm -rfq --cached .; git add -f res; git commit -qm out; git push -qf origin ci-out
