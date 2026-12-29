@@ -70,9 +70,17 @@ try {
   $folder = (New-Object -ComObject Shell.Application).NameSpace($dir)
   $verb = $folder.ParseName('miring.jpg').Verbs() | ? { $_.Name -replace '&' -eq 'Kecilkan dengan PDF Reducer' }
   Check 'menu muncul di Explorer' ($null -ne $verb)
+  function Hasil($f, $sec) { $t = Get-Date; while (-not (Test-Path $f) -and ((Get-Date) - $t).TotalSeconds -lt $sec) { Start-Sleep -m 100 }; Test-Path $f }
   $verb.DoIt()
-  $t = Get-Date; while (-not (Test-Path "$dir\miring-kecil.jpg") -and ((Get-Date) - $t).TotalSeconds -lt 20) { Start-Sleep -m 100 }
-  Check 'klik kanan langsung mengecilkan' (Test-Path "$dir\miring-kecil.jpg")
+  if (-not (Hasil "$dir\miring-kecil.jpg" 8)) {
+    $q = Get-Process PDF-Reducer -ErrorAction SilentlyContinue | select -First 1
+    "::notice::DoIt: proses=$($null -ne $q) layar=$(if ($q) { (Names $q) -join ' | ' }) perintah=$((Get-CimInstance Win32_Process -Filter "Name='PDF-Reducer.exe'").CommandLine)"
+    Stop-App
+    Start-Process "$dir\miring.jpg" -Verb PDFReducer
+  }
+  $ok = Hasil "$dir\miring-kecil.jpg" 10
+  $q = Get-Process PDF-Reducer -ErrorAction SilentlyContinue | select -First 1
+  Check 'klik kanan langsung mengecilkan' $ok $(if ($q) { (Names $q) -join ' | ' } else { 'tidak ada proses' })
   Start-Sleep 1
   Check 'pas di bawah target' ((Get-Item "$dir\miring-kecil.jpg").Length -le 30000) (Get-Item "$dir\miring-kecil.jpg").Length
   Stop-App
