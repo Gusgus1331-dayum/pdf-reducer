@@ -32,7 +32,7 @@ static class Tes
         r = run("transparan.png");
         using (var b = new Bitmap(r.Output)) Check("PNG tetap transparan", r.Output.EndsWith(".png") && b.GetPixel(2, 2).A == 0 && b.GetPixel(800, 500).A == 255, r.Before + " -> " + r.After);
         string ext;
-        Photo.Shrink(File.ReadAllBytes(Path.Combine(src, "layar.png")), Level.Sedang, out ext);
+        Photo.Shrink(File.ReadAllBytes(Path.Combine(src, "layar.png")), 2560, 75, out ext);
         Check("PNG biasa jadi JPG", ext == ".jpg");
         string bmp = Path.Combine(dst, "gambar.bmp");
         using (var b = new Bitmap(Path.Combine(src, "layar.png"))) b.Save(bmp, System.Drawing.Imaging.ImageFormat.Bmp);
@@ -46,7 +46,17 @@ static class Tes
         string first = r.Output;
         r = run("dokumen.pdf");
         Check("tidak menimpa", r.Output != first && File.Exists(first), Path.GetFileName(r.Output));
-        Check("tanpa file sisa", Directory.GetFiles(dst, "*.tmp").Length == 0);
+        foreach (string f in new[] { "miring.jpg", "transparan.png", "dokumen.pdf" })
+            foreach (long max in new long[] { 40000, 25000 })
+            {
+                r = Reducer.Run(Path.Combine(src, f), dst, Level.Target, p => { }, () => false, max);
+                Check("target " + f + " " + max, r.Before <= max ? r.Output == null : !r.Missed && new FileInfo(r.Output).Length <= max && (f.EndsWith(".png") || r.After > max * 0.6), r.Before + " -> " + r.After);
+            }
+        r = Reducer.Run(Path.Combine(src, "transparan.png"), dst, Level.Target, p => { }, () => false, 1000);
+        Check("target mustahil dilaporkan", r.Missed && r.Output != null && r.After < r.Before, r.After.ToString());
+        r = Reducer.Run(Path.Combine(src, "miring.jpg"), dst, Level.Target, p => { }, () => false, 900000);
+        Check("sudah di bawah batas", r.Output == null && !r.Missed);
+        Check("tanpa file sisa", Directory.GetFiles(dst, "*.tmp*").Length == 0);
         Directory.Delete(dst, true);
         return bad;
     }

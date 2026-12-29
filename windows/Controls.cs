@@ -77,7 +77,7 @@ namespace PdfReducer
             e.Graphics.Clear(Color.White);
             Theme.Box(e.Graphics, ClientRectangle, Checked ? Theme.Pale : Color.White, Checked ? Theme.Green : Theme.Line, Checked ? Theme.Px(2) : 1);
             if (Focused && ShowFocusCues) { var r = ClientRectangle; r.Inflate(-Theme.Px(4), -Theme.Px(4)); Theme.Box(e.Graphics, r, Color.Transparent, Theme.Green); }
-            int x = Theme.Px(12), w = Width - 2 * x;
+            int x = Theme.Px(10), w = Width - 2 * x;
             Theme.Text(e.Graphics, Text, Font, new Rectangle(x, Theme.Px(10), w, Theme.Px(22)), Enabled ? Theme.Ink : Theme.Soft);
             Theme.Text(e.Graphics, Hint, small, new Rectangle(x, Theme.Px(32), w, Theme.Px(18)), Theme.Soft, TextFormatFlags.EndEllipsis);
         }

@@ -11,8 +11,8 @@ namespace PdfReducer
 
     static class Photo
     {
-        static readonly int[] LongSide = { 4000, 2560, 1600 };
-        static readonly long[] Quality = { 85, 75, 60 };
+        public static readonly int[] LongSide = { 4000, 2560, 1600 };
+        public static readonly long[] Quality = { 85, 75, 60 };
 
         public static bool Is(string path)
         {
@@ -21,14 +21,14 @@ namespace PdfReducer
         }
 
         /// PNG transparan tetap PNG. Selain itu hasilnya JPG.
-        public static byte[] Shrink(byte[] data, Level level, out string extension)
+        public static byte[] Shrink(byte[] data, int longSide, long quality, out string extension)
         {
             if (Reducer.CleanJpeg(data, 4) != null) throw new PhotoUnsupportedException(); // empat kanal: CMYK
             using (var ms = new MemoryStream(data))
             using (Image img = Image.FromStream(ms, true, true)) // true: profil warna diterapkan, jadi warna tidak bergeser
             {
                 if ((long)img.Width * img.Height > 200000000) throw new PhotoUnsupportedException();
-                double scale = Math.Min(1, (double)LongSide[(int)level] / Math.Max(img.Width, img.Height));
+                double scale = Math.Min(1, (double)longSide / Math.Max(img.Width, img.Height));
                 int w = Math.Max(1, (int)Math.Round(img.Width * scale)), h = Math.Max(1, (int)Math.Round(img.Height * scale));
                 bool jpeg = img.RawFormat.Guid == ImageFormat.Jpeg.Guid;
                 using (Bitmap small = Reducer.Resize(img, w, h, jpeg ? PixelFormat.Format24bppRgb : PixelFormat.Format32bppArgb))
@@ -45,7 +45,7 @@ namespace PdfReducer
                     // Tanggal foto disimpan, lokasi GPS dan data lain dibuang.
                     foreach (int id in new[] { 0x132, 0x9003, 0x9004 })
                         if (Array.IndexOf(img.PropertyIdList, id) >= 0) small.SetPropertyItem(img.GetPropertyItem(id));
-                    Reducer.SaveJpeg(small, o, Quality[(int)level]);
+                    Reducer.SaveJpeg(small, o, quality);
                     return o.ToArray();
                 }
             }

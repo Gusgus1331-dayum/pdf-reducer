@@ -16,7 +16,12 @@ namespace PdfReducer
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(args));
+            bool quick = args.Length == 2 && args[0] == ExplorerMenu.Argument;
+            using (var gate = new Gate())
+            {
+                if (quick && !gate.Owner && Gate.Send(args[1])) return;
+                Application.Run(new MainForm(args, gate, quick));
+            }
         }
     }
 
@@ -27,18 +32,22 @@ namespace PdfReducer
         static readonly string SettingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PDF Reducer", "settings.txt");
 
         readonly FileList list = new FileList();
-        readonly LevelTile[] tiles = new LevelTile[3];
+        readonly LevelTile[] tiles = new LevelTile[4];
+        readonly ComboBox limit = new ComboBox();
+        readonly CheckBox menu = new CheckBox();
+        readonly System.Windows.Forms.Timer auto = new System.Windows.Forms.Timer { Interval = 700 };
+        bool autoWaiting;
         readonly RadioButton same = new RadioButton(), other = new RadioButton();
         readonly FlatBtn go = new FlatBtn { Primary = true }, pick = new FlatBtn(), update = new FlatBtn { Link = true };
         readonly LinkLabel add, clear, help;
-        readonly Label status = new Label();
+        readonly Label status = new Label(), limitLabel = new Label { Text = "Maksimal per file" };
         readonly Panel guide = new Panel();
         string folder = "", lastFolder;
         volatile bool cancel;
         bool working, closing, checking, asked, upgrading;
         NewVersion newer;
 
-        public MainForm(string[] args)
+        public MainForm(string[] args, Gate gate, bool quick)
         {
             using (Graphics g = CreateGraphics()) Theme.Scale = g.DpiX / 96f;
             Text = "PDF Reducer";
@@ -47,7 +56,7 @@ namespace PdfReducer
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(Theme.Px(440), Theme.Px(620));
+            ClientSize = new Size(Theme.Px(440), Theme.Px(644));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
 
             Heading("Kecilkan PDF dan foto", 24, 18, 280, 14f);
@@ -75,13 +84,19 @@ namespace PdfReducer
 
             Heading("Seberapa kecil?", 24, 294, 300, 9.75f);
             var levels = new Panel(); Place(levels, 24, 318, 392, 60);
-            string[] names = { "Ringan", "Sedang", "Maksimal" }, hints = { "Untuk dicetak", "Untuk email, WA", "Ukuran terkecil" };
-            for (int i = 0; i < 3; i++)
+            string[] names = { "Ringan", "Sedang", "Maksimal", "Target" }, hints = { "Siap cetak", "Email, WA", "Terkecil", "Batas KB" };
+            for (int i = 0; i < 4; i++)
             {
                 var t = tiles[i] = new LevelTile { Text = names[i], Hint = hints[i], AccessibleDescription = hints[i], Font = Theme.Font(9.75f, true) };
-                t.SetBounds(Theme.Px(i * 134), 0, Theme.Px(124), Theme.Px(60));
+                t.SetBounds(Theme.Px(i * 100), 0, Theme.Px(92), Theme.Px(60));
                 levels.Controls.Add(t);
             }
+
+            // Hanya terlihat kalau Target dipilih.
+            limit.Items.AddRange(new object[] { "200 KB", "300 KB", "500 KB", "800 KB", "1 MB", "2 MB" });
+            limit.AccessibleName = "Ukuran maksimal per file"; limit.Text = "200 KB";
+            Place(limitLabel, 170, 294, 138, 22); limitLabel.TextAlign = ContentAlignment.TopRight; limitLabel.ForeColor = Theme.Soft;
+            Place(limit, 314, 290, 102, 26);
 
             Heading("Simpan hasil di", 24, 396, 300, 9.75f);
             var places = new Panel(); Place(places, 24, 418, 392, 64);
@@ -93,18 +108,36 @@ namespace PdfReducer
 
             Place(go, 24, 500, 392, 46); go.Font = Theme.Font(11f, true);
             go.Click += (s, e) => Go();
-            Place(status, 24, 554, 392, 22); status.ForeColor = Theme.Soft; status.AutoEllipsis = true;
-            var v = new Label { Text = "Versi " + Updater.Current.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 588, 150, 20);
-            update.Text = "Cek versi baru"; Place(update, 256, 582, 160, 28); update.Font = Theme.Font(8.25f);
+            Place(status, 24, 552, 392, 22); status.ForeColor = Theme.Soft; status.AutoEllipsis = true;
+            var v = new Label { Text = "Versi " + Updater.Current.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 614, 150, 20);
+            update.Text = "Cek versi baru"; Place(update, 256, 608, 160, 28); update.Font = Theme.Font(8.25f);
             update.Click += (s, e) => { if (newer != null) Upgrade(); else CheckUpdate(true); };
+
+            menu.Text = "Tampilkan di menu klik kanan Windows"; menu.ForeColor = Theme.Soft; Place(menu, 24, 580, 392, 26);
+            try { ExplorerMenu.Refresh(); menu.Checked = ExplorerMenu.Installed; }
+            catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { menu.Enabled = false; }
+            menu.CheckedChanged += (s, e) =>
+            {
+                try { ExplorerMenu.Set(menu.Checked); status.Text = menu.Checked ? "Siap. Klik kanan PDF atau foto, pilih Kecilkan." : "Menu klik kanan dihapus."; }
+                catch (Exception x) when (x is UnauthorizedAccessException || x is System.Security.SecurityException) { status.Text = "Windows tidak mengizinkan perubahan menu klik kanan."; }
+            };
 
             BuildGuide();
             LoadSettings();
+            limit.TextChanged += (s, e) => Changed();
             // Dipasang setelah pengaturan dimuat supaya tidak langsung terpicu.
             foreach (var t in tiles) t.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) Changed(); };
             other.CheckedChanged += (s, e) => { if (other.Checked && folder == "" && !PickFolder()) same.Checked = true; Changed(); };
-            AddFiles(Array.FindAll(args, a => a != Updated));
+            auto.Tick += (s, e) => { auto.Stop(); if (working || upgrading) autoWaiting = true; else if (Todo().Count > 0) Go(); };
+            AddFiles(Array.FindAll(args, a => a != Updated && a != ExplorerMenu.Argument));
             Sync();
+            if (quick) auto.Start(); // beri waktu file lain yang dipilih bersamaan untuk ikut masuk
+            Shown += (s, e) => gate.Listen(p =>
+            {
+                if (closing || upgrading) return false;
+                Ui(() => { AddFiles(new[] { p }); auto.Stop(); auto.Start(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); });
+                return true;
+            });
             if (Array.IndexOf(args, Updated) >= 0) status.Text = "Aplikasi sudah diperbarui ke versi " + Updater.Current.ToString(3) + ".";
             Shown += (s, e) => CheckUpdate(false);
         }
@@ -134,8 +167,8 @@ namespace PdfReducer
             guide.BackColor = Color.White; guide.Visible = false; guide.AutoScroll = true;
             Heading("Cara pakai", 24, 18, 280, 14f, guide);
             string[,] steps = {
-                { "1. Masukkan file", "Tarik PDF atau foto (JPG, PNG, BMP) ke kotak di jendela utama, atau klik kotaknya. Boleh beberapa file sekaligus." },
-                { "2. Pilih seberapa kecil", "Sedang cocok untuk kebanyakan file. Pilih Ringan kalau mau dicetak, Maksimal kalau ukurannya harus sekecil mungkin." },
+                { "1. Masukkan file", "Tarik PDF atau foto (JPG, PNG, BMP) ke kotak di jendela utama, atau klik kotaknya. Boleh beberapa sekaligus." },
+                { "2. Pilih seberapa kecil", "Sedang cocok untuk kebanyakan file. Kalau ada batas ukuran, misalnya 200 KB, pilih Target dan isi batasnya." },
                 { "3. Pilih tempat simpan", "Hasil bisa disimpan di folder file asli atau di folder pilihanmu. Pilihan ini diingat untuk berikutnya." },
                 { "4. Klik Kecilkan file", "Hasilnya jadi file baru berakhiran \"-kecil\". File aslimu tidak diubah." },
             };
@@ -144,13 +177,16 @@ namespace PdfReducer
             {
                 Heading(steps[i, 0], 24, y, 392, 10f, guide);
                 Place(new Label { Text = steps[i, 1], ForeColor = Theme.Soft }, 21, y + 22, 395, 58, guide);
-                y += 88;
+                y += 78;
             }
-            Heading("Perlu diketahui", 24, y + 4, 392, 10f, guide);
-            Place(new Label { ForeColor = Theme.Soft, Text = "PDF yang isinya hanya teks biasanya cuma mengecil sedikit. PDF berkata sandi harus dibuka kuncinya dulu. File kamu tidak dikirim ke mana pun. Internet hanya dipakai untuk mengecek versi baru di GitHub." }, 21, y + 26, 395, 60, guide);
+            Heading("Lebih cepat lewat klik kanan", 24, y, 392, 10f, guide);
+            Place(new Label { ForeColor = Theme.Soft, Text = "Centang \"Tampilkan di menu klik kanan Windows\", lalu klik kanan file dan pilih Kecilkan. Di Windows 11 ada di Tampilkan opsi lainnya." }, 21, y + 22, 395, 58, guide);
+            y += 78;
+            Heading("Perlu diketahui", 24, y, 392, 10f, guide);
+            Place(new Label { ForeColor = Theme.Soft, Text = "PDF yang isinya hanya teks biasanya cuma mengecil sedikit. PDF berkata sandi harus dibuka kuncinya dulu. File kamu tidak dikirim ke mana pun. Internet hanya dipakai untuk mengecek versi baru di GitHub." }, 21, y + 22, 395, 78, guide);
             var back = new FlatBtn { Primary = true, Text = "Kembali", Font = Theme.Font(11f, true) };
             back.Click += (s, e) => ShowGuide(false);
-            Place(back, 24, 536, 392, 46, guide);
+            Place(back, 24, 580, 392, 46, guide);
             guide.SetBounds(0, 0, ClientSize.Width, ClientSize.Height);
             Controls.Add(guide);
         }
@@ -218,6 +254,8 @@ namespace PdfReducer
             add.Visible = clear.Visible = any && !working && !guide.Visible;
             foreach (var t in tiles) t.Enabled = !working;
             update.Enabled = !working && !upgrading;
+            limit.Enabled = !working;
+            limit.Visible = limitLabel.Visible = tiles[3].Checked && !guide.Visible;
             same.Enabled = other.Enabled = pick.Enabled = !working;
             other.Text = folder == "" ? "Folder lain" : folder;
             list.Cursor = any ? Cursors.Default : Cursors.Hand;
@@ -241,10 +279,11 @@ namespace PdfReducer
             {
                 string[] s = File.ReadAllLines(SettingsFile);
                 if (s.Length >= 3) { int.TryParse(s[0], out level); useFolder = s[1] == "folder"; if (Directory.Exists(s[2])) folder = s[2]; }
+                if (s.Length >= 4 && ParseLimit(s[3]) > 0) limit.Text = s[3];
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            tiles[level >= 0 && level < 3 ? level : 1].Checked = true;
+            tiles[level >= 0 && level < 4 ? level : 1].Checked = true;
             other.Checked = useFolder && folder != ""; same.Checked = !other.Checked;
         }
         void SaveSettings()
@@ -252,12 +291,20 @@ namespace PdfReducer
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
-                File.WriteAllLines(SettingsFile, new[] { ((int)Chosen()).ToString(), other.Checked ? "folder" : "same", folder });
+                File.WriteAllLines(SettingsFile, new[] { ((int)Chosen()).ToString(), other.Checked ? "folder" : "same", folder, limit.Text });
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
-        Level Chosen() { return tiles[0].Checked ? Level.Ringan : tiles[2].Checked ? Level.Maksimal : Level.Sedang; }
+        Level Chosen() { return tiles[0].Checked ? Level.Ringan : tiles[2].Checked ? Level.Maksimal : tiles[3].Checked ? Level.Target : Level.Sedang; }
+        /// "200 KB", "200", "1,5 MB". 1 KB dihitung 1000 byte supaya pasti lolos di portal mana pun. 0 kalau tidak valid.
+        static long ParseLimit(string s)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(s.Trim(), @"^(\d{1,6}(?:[.,]\d{1,2})?)\s*(kb|mb|k|m)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return 0;
+            double n = double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture) * (m.Groups[2].Value.ToLowerInvariant().StartsWith("m") ? 1e6 : 1e3);
+            return n >= 10000 && n <= 1e9 ? (long)n : 0;
+        }
 
         // ---- kerja ----
         void Go()
@@ -267,11 +314,13 @@ namespace PdfReducer
             if (list.Items.Count == 0) { Browse(); return; }
             List<Item> todo = Todo();
             if (todo.Count == 0) { Open(lastFolder); return; }
-            Level level = Chosen(); string target = other.Checked ? folder : null;
+            Level level = Chosen(); long max = level == Level.Target ? ParseLimit(limit.Text) : 0;
+            if (level == Level.Target && max == 0) { status.Text = "Isi batasnya, misalnya 200 KB atau 1,5 MB. Paling kecil 10 KB."; limit.Focus(); return; }
+            string target = other.Checked ? folder : null;
             working = true; cancel = false; Sync();
-            new Thread(() => Work(todo, level, target)) { IsBackground = true }.Start();
+            new Thread(() => Work(todo, level, target, max)) { IsBackground = true }.Start();
         }
-        void Work(List<Item> todo, Level level, string target)
+        void Work(List<Item> todo, Level level, string target, long max)
         {
             long before = 0, after = 0; int ok = 0, bad = 0, n = 0;
             foreach (Item it in todo)
@@ -284,11 +333,11 @@ namespace PdfReducer
                 try
                 {
                     r = Reducer.Run(it.Path, target ?? Path.GetDirectoryName(it.Path), level,
-                        p => { int pc = (int)(p * 100); if (pc != last) { last = pc; Ui(() => status.Text = prefix + pc + "%"); } }, () => cancel);
-                    if (r.Output == null) detail = Human(r.Before) + ", sudah sekecil mungkin di tingkat ini";
+                        p => { int pc = (int)(p * 100); if (pc != last) { last = pc; Ui(() => status.Text = prefix + pc + "%"); } }, () => cancel, max);
+                    if (r.Output == null) detail = Human(r.Before) + (level != Level.Target ? ", sudah sekecil mungkin di tingkat ini" : r.Missed ? ", tidak bisa dikecilkan lagi" : ", sudah di bawah batas");
                     else
                     {
-                        detail = Human(r.Before) + " menjadi " + Human(r.After) + (r.Signed ? ". Tanda tangan digital tidak berlaku di hasil" : "");
+                        detail = Human(r.Before) + " menjadi " + Human(r.After) + (r.Missed ? ", belum sampai " + Human(max) : "") + (r.Signed ? ". Tanda tangan digital tidak berlaku di hasil" : "");
                         right = "-" + Math.Round(100 - 100.0 * r.After / r.Before) + "%";
                         before += r.Before; after += r.After; ok++;
                     }
@@ -317,6 +366,8 @@ namespace PdfReducer
                 status.Text = cancel ? "Dibatalkan." : ok > 0 ? "Selesai. Hemat " + Human(before - after) + "." : "Tidak ada file yang dikecilkan.";
                 if (!cancel && bad > 0) status.Text += " " + bad + " file gagal, lihat daftarnya.";
                 if (closing) Close();
+                else if (autoWaiting && !cancel && Todo().Count > 0) Go();
+                autoWaiting = false;
             });
         }
         // ---- versi baru ----

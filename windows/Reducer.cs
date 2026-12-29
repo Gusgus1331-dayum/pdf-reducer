@@ -10,9 +10,9 @@ using System.Text;
 
 namespace PdfReducer
 {
-    enum Level { Ringan, Sedang, Maksimal }
+    enum Level { Ringan, Sedang, Maksimal, Target }
 
-    sealed class ReduceResult { public long Before, After; public int Images; public bool Signed; public string Output; }
+    sealed class ReduceResult { public long Before, After; public int Images; public bool Signed, Missed; public string Output; }
 
     sealed class Reducer
     {
@@ -26,53 +26,75 @@ namespace PdfReducer
 
         Reducer(Action<double> progress, Func<bool> cancelled) { this.progress = progress; this.cancelled = cancelled; }
 
+        /// Untuk Level.Target, limit adalah ukuran maksimal dalam byte. Missed berarti batas itu tidak tercapai.
         /// Output null berarti hasilnya tidak lebih kecil, dan tidak ada file yang dibuat.
-        public static ReduceResult Run(string input, string folder, Level level, Action<double> progress, Func<bool> cancelled)
+        public static ReduceResult Run(string input, string folder, Level level, Action<double> progress, Func<bool> cancelled, long limit = 0)
         {
-            return new Reducer(progress, cancelled).Go(input, folder, level);
+            return new Reducer(progress, cancelled).Go(input, folder, level, limit);
         }
 
-        ReduceResult Go(string input, string folder, Level level)
+        ReduceResult Go(string input, string folder, Level level, long limit)
         {
             byte[] bytes = File.ReadAllBytes(input);
             var r = new ReduceResult { Before = bytes.Length };
-            string temp = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
-            if (Photo.Is(input)) return GoPhoto(r, bytes, input, folder, temp, level);
-            pdf = new PdfFile(bytes);
-            pdf.Retry(Collect);
-            maxLong = Math.Max(1, (int)Math.Min(20000, pdf.LongestSide / 72 * Dpi[(int)level]));
-            quality = Quality[(int)level];
-            r.Signed = signed;
-            int pages = pdf.Pages;
-
+            bool target = level == Level.Target;
+            if (target && r.Before <= limit) { r.After = r.Before; return r; }
+            string temp = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp"), extension = ".pdf";
+            bool photo = Photo.Is(input);
+            int pages = 0;
+            if (!photo)
+            {
+                pdf = new PdfFile(bytes);
+                pdf.Retry(Collect);
+                r.Signed = signed;
+                pages = pdf.Pages;
+            }
+            // Tulis satu percobaan ke file, kembalikan ukurannya.
+            Func<string, double, long> attempt = (path, t) =>
+            {
+                if (cancelled()) throw new OperationCanceledException();
+                if (photo) File.WriteAllBytes(path, Photo.Shrink(bytes, target ? Between(4000, 640, t) : Photo.LongSide[(int)level], target ? Between(92, 45, t) : Photo.Quality[(int)level], out extension));
+                else
+                {
+                    maxLong = Math.Max(1, (int)Math.Min(20000, pdf.LongestSide / 72 * (target ? Between(300, 85, t) : Dpi[(int)level])));
+                    quality = target ? Between(90, 38, t) : Quality[(int)level];
+                    using (var o = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16)) r.Images = Write(o);
+                }
+                return new FileInfo(path).Length;
+            };
+            string trial = temp + "2";
             try
             {
-                using (var o = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) r.Images = Write(o);
+                step = 0; steps = target ? Tries + 1 : 1;
+                r.After = attempt(temp, 1);
+                r.Missed = target && r.After > limit;
+                if (target && !r.Missed)
+                {
+                    // Cari kualitas terbaik yang masih muat. 0 = paling bagus, 1 = paling kecil.
+                    double good = 1, bad = 0;
+                    for (step = 1; step <= Tries; step++)
+                    {
+                        double t = step == 1 ? 0 : (good + bad) / 2;
+                        long size = attempt(trial, t);
+                        progress((step + 1.0) / steps);
+                        if (size > limit) { bad = t; continue; }
+                        good = t; r.After = size;
+                        File.Delete(temp); File.Move(trial, temp);
+                        if (t == 0 || size > limit * 0.96) break;
+                    }
+                }
                 pdf = null; bytes = null;
-                r.After = new FileInfo(temp).Length;
                 if (r.After >= r.Before * 0.99) return r;
                 // Baca ulang hasilnya sebelum diberikan ke pengguna.
-                if (new PdfFile(File.ReadAllBytes(temp)).Pages != pages) throw new PdfBrokenException("verify");
-                r.Output = MoveToFree(temp, folder, Path.GetFileNameWithoutExtension(input) + "-kecil", ".pdf");
-                return r;
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
-        }
-        ReduceResult GoPhoto(ReduceResult r, byte[] bytes, string input, string folder, string temp, Level level)
-        {
-            string extension;
-            byte[] small = Photo.Shrink(bytes, level, out extension);
-            if (cancelled()) throw new OperationCanceledException();
-            r.After = small.Length;
-            if (r.After >= r.Before * 0.99) return r;
-            try
-            {
-                File.WriteAllBytes(temp, small);
+                if (!photo && new PdfFile(File.ReadAllBytes(temp)).Pages != pages) throw new PdfBrokenException("verify");
                 r.Output = MoveToFree(temp, folder, Path.GetFileNameWithoutExtension(input) + "-kecil", extension);
                 return r;
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            finally { foreach (string f in new[] { temp, trial }) if (File.Exists(f)) File.Delete(f); }
         }
+        const int Tries = 7;
+        int step, steps;
+        static int Between(double best, double least, double t) { return (int)Math.Round(best * Math.Pow(least / best, t)); }
         // File yang sudah ada tidak pernah ditimpa.
         static string MoveToFree(string temp, string folder, string name, string extension)
         {
@@ -147,7 +169,7 @@ namespace PdfReducer
                 }
                 where[i + 1] = new long[] { 1, o.Position, 0 };
                 WriteStream(o, i + 1, better ?? Pack(s));
-                progress((i + 1.0) / order.Count);
+                progress((step + (i + 1.0) / order.Count) / steps);
             }
 
             for (int at = 0; at < small.Count; at += 100)

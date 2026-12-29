@@ -6,12 +6,14 @@ Mengecilkan ukuran PDF dan foto langsung di komputer, atau PDF di HP. Ringan, bi
 
 **Di Windows**
 
-1. [Unduh PDF-Reducer.exe](https://github.com/Gusgus1331-dayum/pdf-reducer/raw/main/PDF-Reducer.exe) (sekitar 70 KB), lalu klik dua kali. Tidak perlu instalasi.
+1. [Unduh PDF-Reducer.exe](https://github.com/Gusgus1331-dayum/pdf-reducer/raw/main/PDF-Reducer.exe) (sekitar 80 KB), lalu klik dua kali. Tidak perlu instalasi.
 2. Tarik PDF atau foto (JPG, PNG, BMP) ke jendelanya, atau klik kotaknya. Boleh beberapa file sekaligus.
-3. Pilih seberapa kecil, dan pilih folder untuk menyimpan hasilnya.
+3. Pilih seberapa kecil. Kalau ada batas ukuran, misalnya 200 KB, pilih **Target** dan isi batasnya. Lalu pilih folder untuk menyimpan hasilnya.
 4. Klik **Kecilkan file**. Hasilnya file baru berakhiran `-kecil`, dan file aslinya tidak diubah.
 
 Aplikasi ini belum punya sertifikat penerbit, jadi Windows bisa menampilkan "Windows protected your PC" saat pertama dibuka. Klik **More info**, lalu **Run anyway**.
+
+Lebih cepat lagi: centang **Tampilkan di menu klik kanan Windows**, lalu klik kanan PDF atau foto di File Explorer dan pilih **Kecilkan dengan PDF Reducer**. Di Windows 11 letaknya di **Tampilkan opsi lainnya**. Bisa sampai 15 file sekaligus. Hapus centangnya sebelum membuang aplikasi ini.
 
 Kalau ada versi baru, muncul tulisan **Update ke versi ...** di pojok kanan bawah. Klik sekali, dan aplikasinya memperbarui diri lalu terbuka lagi. Fitur ini ada mulai versi 2.1.0. Internet hanya dipakai untuk mengecek dan mengunduh versi baru dari GitHub.
 
@@ -32,6 +34,9 @@ Klik **Code**, lalu **Download ZIP**, ekstrak, dan buka `index.html` di browser.
 | Ringan | 200 dpi | 4000 piksel | Dicetak |
 | Sedang | 150 dpi | 2560 piksel | Email dan WhatsApp |
 | Maksimal | 110 dpi | 1600 piksel | Ukuran sekecil mungkin |
+| Target | 85 sampai 300 dpi | 640 sampai 4000 piksel | Batas ukuran di portal pendaftaran |
+
+Target mencari kualitas terbaik yang masih muat. Kalau batasnya tidak bisa dicapai tanpa merusak isi, hasilnya tetap dibuat sekecil mungkin dan aplikasinya memberi tahu. 1 KB dihitung 1000 byte.
 
 File foto menjadi JPG, kecuali PNG transparan yang tetap PNG. Tanggal foto disimpan, sedangkan lokasi GPS dibuang.
 
@@ -58,7 +63,7 @@ dotnet build windows -c Release -o out
 Merilis versi baru:
 
 1. Naikkan `<Version>` di `windows/PdfReducer.csproj`, build, lalu salin `out/PDF-Reducer.exe` ke folder utama.
-2. Buat rilis di GitHub dengan tag yang sama, misalnya `v2.2.0`, dan lampirkan `PDF-Reducer.exe`. Nama filenya jangan diganti.
+2. Buat rilis di GitHub dengan tag yang sama, misalnya `v2.3.0`, dan lampirkan `PDF-Reducer.exe`. Nama filenya jangan diganti.
 
 Aplikasi yang sudah terpasang baru menawarkan update setelah langkah 2 selesai.
 

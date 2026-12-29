@@ -58,6 +58,36 @@ try {
   }
   Stop-App
 
+  # Target ukuran, lalu menu klik kanan sungguhan dengan beberapa file sekaligus
+  $set = "$env:APPDATA\PDF Reducer\settings.txt"
+  Set-Content $set @('3', 'same', '', '30 KB')
+  Remove-Item "$dir\*-kecil*"
+  $p = Start-Process $app -PassThru
+  Check 'pilihan batas terlihat' (Wait-Name $p 'Maksimal per file')
+  Click $p 'Tampilkan di menu klik kanan Windows'
+  Check 'menu dipasang' (Wait-Name $p 'Siap. Klik kanan*')
+  Stop-App
+  $folder = (New-Object -ComObject Shell.Application).NameSpace($dir)
+  $verb = $folder.ParseName('miring.jpg').Verbs() | ? { $_.Name -replace '&' -eq 'Kecilkan dengan PDF Reducer' }
+  Check 'menu muncul di Explorer' ($null -ne $verb)
+  $verb.DoIt()
+  $t = Get-Date; while (-not (Test-Path "$dir\miring-kecil.jpg") -and ((Get-Date) - $t).TotalSeconds -lt 20) { Start-Sleep -m 100 }
+  Check 'klik kanan langsung mengecilkan' (Test-Path "$dir\miring-kecil.jpg")
+  Start-Sleep 1
+  Check 'pas di bawah target' ((Get-Item "$dir\miring-kecil.jpg").Length -le 30000) (Get-Item "$dir\miring-kecil.jpg").Length
+  Stop-App
+  foreach ($i in 1..8) { Copy-Item tes\contoh\dokumen.pdf "$dir\berkas $i.pdf" }
+  foreach ($i in 1..8) { Start-Process $app -ArgumentList '--kecilkan', "`"$dir\berkas $i.pdf`"" }
+  $t = Get-Date; while (@(Get-ChildItem "$dir\berkas *-kecil.pdf").Count -lt 8 -and ((Get-Date) - $t).TotalSeconds -lt 30) { Start-Sleep -m 100 }
+  Check 'delapan file sekaligus' (@(Get-ChildItem "$dir\berkas *-kecil.pdf").Count -eq 8) @(Get-ChildItem "$dir\berkas *-kecil.pdf").Count
+  Start-Sleep 2
+  Check 'cukup satu jendela' (@(Get-Process PDF-Reducer).Count -eq 1) @(Get-Process PDF-Reducer).Count
+  Stop-App
+  $p = Start-Process $app -PassThru; [void](Wait-Name $p 'Pilih file')
+  Click $p 'Tampilkan di menu klik kanan Windows'
+  Check 'menu dihapus' ((Wait-Name $p 'Menu klik kanan dihapus.') -and -not (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.pdf\shell\PDFReducer'))
+  Stop-App
+
   # 2. isi rilis salah: aplikasi lama harus tetap utuh
   Copy-Item $Exe "$srv\rilis.exe"; $hash = (Get-FileHash $app).Hash
   $p = Start-Process $app -PassThru
