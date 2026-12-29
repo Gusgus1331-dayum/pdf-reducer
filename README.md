@@ -1,31 +1,62 @@
 # PDF Reducer
 
-Mengecilkan ukuran PDF dan foto langsung di komputer, atau PDF di HP. Ringan, bisa dipakai tanpa internet, dan file kamu tidak dikirim ke mana pun.
+Mengecilkan ukuran PDF dan foto langsung di komputer. Ringan, bisa dipakai tanpa internet, dan file kamu tidak dikirim ke mana pun.
 
-## Cara pakai
+**[Unduh untuk Windows](https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest/download/PDF-Reducer.exe)** (sekitar 80 KB, tanpa instalasi) | [Riwayat perubahan](CHANGELOG.md)
 
-**Di Windows**
+## Cara pakai di Windows
 
-1. [Unduh PDF-Reducer.exe](https://github.com/Gusgus1331-dayum/pdf-reducer/raw/main/PDF-Reducer.exe) (sekitar 80 KB), lalu klik dua kali. Tidak perlu instalasi.
-2. Tarik PDF atau foto (JPG, PNG, BMP) ke jendelanya, atau klik kotaknya. Boleh beberapa file sekaligus.
-3. Pilih seberapa kecil. Kalau ada batas ukuran, misalnya 200 KB, pilih **Target** dan isi batasnya. Lalu pilih folder untuk menyimpan hasilnya.
-4. Klik **Kecilkan file**. Hasilnya file baru berakhiran `-kecil`, dan file aslinya tidak diubah.
+### Pertama kali
 
-Aplikasi ini belum punya sertifikat penerbit, jadi Windows bisa menampilkan "Windows protected your PC" saat pertama dibuka. Klik **More info**, lalu **Run anyway**.
+1. Unduh `PDF-Reducer.exe` dari link di atas dan simpan di folder tetap, misalnya `Documents\PDF Reducer`.
+2. Klik dua kali untuk membuka.
+3. Kalau muncul "Windows protected your PC", klik **More info**, lalu **Run anyway**. Peringatan ini muncul karena aplikasinya belum punya sertifikat penerbit.
 
-Lebih cepat lagi: centang **Tampilkan di menu klik kanan Windows**, lalu klik kanan file di File Explorer dan pilih **Kecilkan gambar** atau **Kecilkan PDF**. Hasilnya langsung jadi tanpa membuka jendela, dan muncul notifikasi setelah selesai. Tingkat dan tempat simpannya mengikuti pilihan terakhir di aplikasi. Di Windows 11 letaknya di **Tampilkan opsi lainnya**. Bisa sampai 15 file sekaligus. Hapus centangnya sebelum membuang aplikasi ini.
+### Mengecilkan file
 
-Kalau ada versi baru, muncul tulisan **Update ke versi ...** di pojok kanan bawah. Klik sekali, dan aplikasinya memperbarui diri lalu terbuka lagi. Fitur ini ada mulai versi 2.1.0. Internet hanya dipakai untuk mengecek dan mengunduh versi baru dari GitHub.
+1. Tarik PDF atau foto (JPG, PNG, BMP) ke jendelanya, atau klik kotaknya. Boleh beberapa file sekaligus.
+2. Pilih seberapa kecil: **Ringan**, **Sedang**, **Maksimal**, atau **Target**.
+3. Pilih folder untuk menyimpan hasilnya.
+4. Klik **Kecilkan file**.
 
-**Di Mac dan Linux** (hanya PDF)
+Hasilnya file baru berakhiran `-kecil`. File aslinya tidak diubah.
 
-Klik **Code**, lalu **Download ZIP**, ekstrak, dan buka `index.html` di browser.
+### Kalau ada batas ukuran
 
-**Di HP** (hanya PDF)
+Misalnya portal pendaftaran hanya menerima file sampai 200 KB:
 
-1. Buka https://gusgus1331-dayum.github.io/pdf-reducer/
-2. Pilih **Tambahkan ke layar utama** di menu browser.
-3. Setelah itu aplikasinya bisa dibuka tanpa internet.
+1. Pilih **Target**.
+2. Pilih batasnya dari daftar, atau ketik sendiri, misalnya `350 KB`.
+3. Klik **Kecilkan file**.
+
+### Langsung dari klik kanan
+
+Aktifkan sekali saja:
+
+1. Buka aplikasinya dan centang **Tampilkan di menu klik kanan Windows**.
+2. Pilih tingkat dan folder simpan yang biasa kamu pakai, lalu tutup aplikasinya.
+
+Setelah itu:
+
+1. Di File Explorer, klik kanan satu file atau lebih, sampai 15 sekaligus. Di Windows 11, tekan **Shift + klik kanan** atau pilih **Tampilkan opsi lainnya**.
+2. Pilih **Kecilkan gambar** atau **Kecilkan PDF**.
+
+Hasilnya langsung jadi tanpa membuka jendela, dan muncul notifikasi setelah selesai. Tulisan dalam kurung di menu, misalnya **(Sedang)**, adalah tingkat yang dipakai. Untuk menggantinya, buka aplikasinya dan pilih tingkat lain.
+
+### Update
+
+Kalau ada versi baru, muncul tulisan **Update ke versi ...** di kanan bawah. Klik sekali, dan aplikasinya memperbarui diri lalu terbuka lagi. Internet hanya dipakai untuk mengecek dan mengunduh versi baru dari GitHub. Pengguna versi 2.0.0 perlu mengunduh ulang sekali.
+
+### Menghapus aplikasi
+
+Hapus centang **Tampilkan di menu klik kanan Windows** dulu, lalu hapus `PDF-Reducer.exe`.
+
+## Cara pakai di Mac dan Linux
+
+Versi browser ini hanya untuk PDF.
+
+1. Di halaman GitHub ini, klik **Code**, lalu **Download ZIP**.
+2. Ekstrak, lalu buka `index.html` di browser.
 
 ## Tingkat kompresi
 
@@ -62,10 +93,11 @@ dotnet build windows -c Release -o out
 
 Merilis versi baru:
 
-1. Naikkan `<Version>` di `windows/PdfReducer.csproj`, build, lalu salin `out/PDF-Reducer.exe` ke folder utama.
-2. Buat rilis di GitHub dengan tag yang sama, misalnya `v2.4.0`, dan lampirkan `PDF-Reducer.exe`. Nama filenya jangan diganti.
+1. Tulis perubahannya di `CHANGELOG.md`.
+2. Naikkan `<Version>` di `windows/PdfReducer.csproj`, build, lalu salin `out/PDF-Reducer.exe` ke folder utama.
+3. Buat rilis di GitHub dengan tag yang sama, misalnya `v2.4.0`, dan lampirkan `PDF-Reducer.exe`. Nama filenya jangan diganti.
 
-Aplikasi yang sudah terpasang baru menawarkan update setelah langkah 2 selesai.
+Aplikasi yang sudah terpasang baru menawarkan update setelah langkah 3 selesai.
 
 **Versi browser** ada di `src/`. `index.html` dan `sw.js` di folder utama dibuat otomatis, jadi jangan diedit langsung.
 
