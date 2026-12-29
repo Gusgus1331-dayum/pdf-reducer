@@ -17,9 +17,10 @@ jobs:
       - continue-on-error: true
         run: |
           git clone -q --depth 1 --filter=blob:limit=1500k --sparse https://github.com/mozilla/pdf.js; cd pdf.js; git sparse-checkout set test/pdfs; cd ..
-          Get-ChildItem pdf.js/test/pdfs/*.pdf | ForEach-Object -Begin {$b=@()} -Process {$b+=$_.FullName; if($b.Count -eq 50){,$b;$b=@()}} -End {,$b} | ForEach-Object -ThrottleLimit 4 -Parallel { & ./tout/T.exe corp Maksimal @_ } | Out-File res/corpus.txt
+          $ps=0..3|%{Start-Process tout/T.exe -ArgumentList "corp$_ Maksimal @ pdf.js/test/pdfs $_" -PassThru -NoNewWindow -RedirectStandardOutput res/c$_.txt -RedirectStandardError res/e$_.txt}
+          foreach($q in $ps){$null=$q.Handle; [void]$q.WaitForExit(150000); "exit $($q.HasExited) $($q.ExitCode)" >> res/exit.txt; if(!$q.HasExited){$q.Kill()}}
           & ./tout/T.exe corp Sedang (Get-ChildItem citest/pdf/*.pdf).FullName | Out-File res/mine.txt
-          tar -czf res/corp.tgz corp
+          tar -czf res/corp.tgz corp corp0 corp1 corp2 corp3
       - run: |
           git config user.name ci; git config user.email ci@localhost
           git checkout --orphan ci-out; git rm -rfq --cached .; git add -f res; git commit -qm out; git push -qf origin ci-out
