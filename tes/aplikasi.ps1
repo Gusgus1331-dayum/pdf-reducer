@@ -3,7 +3,7 @@ param($Exe, $Baru)
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'Skrip ini mengubah hosts dan sertifikat, jadi hanya untuk GitHub Actions.' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}'
+Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);[DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int cx,int cy,uint f);[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);}'
 $A = [Windows.Automation.AutomationElement]
 $script:gagal = 0
 function Check($what, $ok, $info = '') { if ($ok) { "ok    $what $info" } else { "GAGAL $what $info"; "::error::$what $info"; $script:gagal++ } }
@@ -15,7 +15,12 @@ function Click($p, $name, $x) {
   $t = Get-Date; while (-not $e.Current.IsEnabled -and ((Get-Date) - $t).TotalSeconds -lt 40) { Start-Sleep -m 100 }
   $ms = [int]((Get-Date) - $t).TotalMilliseconds; if ($ms -gt 200) { Write-Host "::notice::'$name' baru aktif setelah $ms ms" }
   $h = [IntPtr]$e.Current.NativeWindowHandle
-  if ($x) { $at = [IntPtr]($x + (8 -shl 16)); foreach ($m in 0x200, 0x201, 0x202) { [void][W]::PostMessage($h, $m, [IntPtr][int]($m -eq 0x201), $at) } }
+  if ($x) { # link hanya menerima klik dari kursor sungguhan
+    [void][W]::SetWindowPos($p.MainWindowHandle, [IntPtr]-1, 0, 0, 0, 0, 3)
+    $r = $A::FromHandle($h).Current.BoundingRectangle
+    [void][W]::SetCursorPos([int]$r.X + $x, [int]$r.Y + 8); Start-Sleep -m 200
+    [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 50; [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  }
   else { [void][W]::PostMessage($h, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) }
 }
 function Stop-App { Get-Process PDF-Reducer -ErrorAction SilentlyContinue | % { $_.Kill(); $_.WaitForExit() } }
@@ -44,8 +49,13 @@ try {
   Check 'selesai mengecilkan' (Wait-Name $p 'Buka folder hasil')
   Check 'hasil ada' ((Test-Path "$dir\miring-kecil.jpg") -and (Test-Path "$dir\dokumen-kecil.pdf"))
   Check 'tidak menawarkan rilis kosong' ((Names $p) -contains 'Cek versi baru')
-  Click $p 'Cek versi baru' 220
-  Check 'cek manual' (Wait-Name $p 'Ini sudah versi terbaru.' 40) ((Names $p) -join ' | ')
+  foreach ($i in 1..3) {
+    Click $p 'Cek versi baru' 220
+    Check "cek manual $i" (Wait-Name $p 'Ini sudah versi terbaru.' 20) ((Names $p) -join ' | ')
+    Click $p 'Kosongkan daftar' 130; Start-Sleep -m 300
+    Click $p 'Cara pakai' 80; Check "panduan $i" (Wait-Name $p '1. Masukkan file' 5); Click $p 'Kembali'; Start-Sleep -m 300
+    if ($i -lt 3) { Stop-App; $p = Start-Process $app -ArgumentList "`"$dir\miring.jpg`"" -PassThru; [void](Wait-Name $p 'Kecilkan file') }
+  }
   Stop-App
 
   # 2. isi rilis salah: aplikasi lama harus tetap utuh
