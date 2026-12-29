@@ -85,6 +85,7 @@ Resolusi di dalam PDF dihitung seolah foto memenuhi satu halaman. Teks tidak diu
 
 - PDF yang isinya hanya teks biasanya cuma mengecil sedikit.
 - Foto CMYK, JPEG 2000, dan hasil scan hitam-putih (CCITT, JBIG2) dibiarkan seperti aslinya.
+- Gambar raksasa yang nyaris kosong di dalam PDF dibiarkan seperti aslinya.
 - PDF berkata sandi harus dibuka kuncinya dulu.
 - Foto HEIC, WebP, dan CMYK belum didukung.
 - Tanda tangan digital tidak berlaku lagi di file hasil.

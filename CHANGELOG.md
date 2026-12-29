@@ -2,6 +2,10 @@
 
 [Unduh versi terbaru](https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest/download/PDF-Reducer.exe)
 
+## 2.3.1 (2026-12-29)
+
+- Perbaikan keamanan: PDF yang sengaja dibuat rusak tidak lagi membuat aplikasi tertutup sendiri, macet, atau memakan memori sangat besar.
+
 ## 2.3.0 (2026-12-29)
 
 - Klik kanan langsung mengecilkan file tanpa membuka jendela. Setelah selesai muncul notifikasi, dan aplikasinya menutup sendiri.

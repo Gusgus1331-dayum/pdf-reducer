@@ -11,6 +11,46 @@ static class Tes
     static void Check(string what, bool ok, string info = "") { Console.WriteLine((ok ? "ok    " : "GAGAL ") + what + " " + info); if (!ok) { bad++; Console.WriteLine("::error::" + what + " " + info); } }
     static bool Near(Color c, int r, int g, int b, int tol) { return Math.Abs(c.R - r) <= tol && Math.Abs(c.G - g) <= tol && Math.Abs(c.B - b) <= tol; }
 
+    // PDF yang sengaja dibuat untuk menjatuhkan aplikasi.
+    static void Jahat(string dst)
+    {
+        Func<int, Func<int, string>, string> many = (n, f) => string.Concat(Enumerable.Range(0, n).Select(f));
+        const string pages = "2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]>>\nendobj\n";
+        byte[] zero = Zlib.Deflate(new byte[396000000], 0, 396000000);
+        string z = PdfFile.Latin.GetString(zero), image = "/Type/XObject/Subtype/Image/Width 12000/Height 11000/BitsPerComponent 8/ColorSpace/DeviceRGB/Filter/FlateDecode/Length " + zero.Length + ">>\nstream\n" + z + "\nendstream\nendobj\n";
+        zero = null;
+        Func<string, string> doc = x => "%PDF-1.5\n1 0 obj\n<</Type/Catalog/Pages 2 0 R/X[4 0 R 5 0 R 6 0 R 7 0 R]>>\nendobj\n" + pages + x;
+        var files = new System.Collections.Generic.Dictionary<string, string> {
+            { "rantai", doc(many(60000, i => (i + 4) + " 0 obj\n<</Length " + (i + 5) + " 0 R>>\nstream\nabc\nendstream\nendobj\n")) },
+            { "stream palsu", "%PDF-1.5\n" + many(300000, i => "stream\n") },
+            { "objek tanpa akhir", doc(many(100000, i => (i + 4) + " 0 obj<<>>stream\n")) },
+            { "teks tanpa akhir", doc(many(100000, i => (i + 4) + " 0 obj(\n")) },
+            { "trailer berulang", doc(many(100000, i => "trailer(\n")) },
+            { "gambar mengembang", doc(many(4, i => (i + 4) + " 0 obj\n<<" + image)) },
+            { "daftar mengembang", doc(many(8, i => (i + 4) + " 0 obj\n<</Type/ObjStm/N 1/First 4" + image.Replace("/Type/XObject", ""))) },
+        };
+        z = image = null;
+        foreach (var f in files)
+        {
+            string path = Path.Combine(dst, f.Key + ".pdf"), result;
+            File.WriteAllBytes(path, PdfFile.Latin.GetBytes(f.Value));
+            GC.Collect();
+            long top = 0; bool done = false;
+            var watch = new System.Threading.Thread(() => { while (!done) { using (var p = System.Diagnostics.Process.GetCurrentProcess()) top = Math.Max(top, p.PrivateMemorySize64); System.Threading.Thread.Sleep(20); } });
+            long start; using (var p = System.Diagnostics.Process.GetCurrentProcess()) start = p.PrivateMemorySize64;
+            watch.Start();
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            try { result = Reducer.Run(path, dst, Level.Maksimal, p => { }, () => false).Output == null ? "tidak mengecil" : "jadi"; }
+            catch (Exception e) { result = e.GetType().Name; }
+            done = true; watch.Join();
+            long mb = (top - start) / 1000000;
+            Check("tahan " + f.Key, time.ElapsedMilliseconds < 15000 && mb < 1500, result + ", " + time.ElapsedMilliseconds + " ms, +" + mb + " MB");
+        }
+        var stop = System.Diagnostics.Stopwatch.StartNew();
+        try { Reducer.Run(Path.Combine(dst, "teks tanpa akhir.pdf"), dst, Level.Maksimal, p => { }, () => true); Check("bisa dibatalkan saat membaca", false); }
+        catch (Exception e) { Check("bisa dibatalkan saat membaca", e is OperationCanceledException && stop.ElapsedMilliseconds < 2000, e.GetType().Name + " " + stop.ElapsedMilliseconds + " ms"); }
+    }
+
     static int Main(string[] a)
     {
         string src = a[0], dst = Path.Combine(Path.GetTempPath(), "tes-" + Guid.NewGuid().ToString("N"));
@@ -57,6 +97,7 @@ static class Tes
         r = Reducer.Run(Path.Combine(src, "miring.jpg"), dst, Level.Target, p => { }, () => false, 900000);
         Check("sudah di bawah batas", r.Output == null && !r.Missed);
         Check("tanpa file sisa", Directory.GetFiles(dst, "*.tmp*").Length == 0);
+        Jahat(dst);
         Directory.Delete(dst, true);
         return bad;
     }

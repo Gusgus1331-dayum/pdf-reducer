@@ -10,6 +10,9 @@ namespace PdfReducer
     sealed class PdfLockedException : Exception { }
     sealed class PdfBrokenException : Exception { public PdfBrokenException(string m) : base(m) { } }
 
+    /// PDF yang sengaja atau tidak sengaja dibuat sangat berat, supaya aplikasi tidak macet atau kehabisan memori.
+    sealed class PdfHeavyException : Exception { }
+
     sealed class PdfName
     {
         public readonly string Key;
@@ -195,19 +198,22 @@ namespace PdfReducer
         readonly Dictionary<int, Entry> xref = new Dictionary<int, Entry>();
         readonly Dictionary<int, object> cache = new Dictionary<int, object>();
         readonly HashSet<int> loading = new HashSet<int>();
-        int shift; bool rebuilt;
+        readonly Func<bool> cancelled;
+        int shift, deep; bool rebuilt; long work, tables;
         public PdfDict Trailer = new PdfDict();
         public int Pages; public double LongestSide; public string Version = "1.5";
 
-        public PdfFile(byte[] bytes)
+        public PdfFile(byte[] bytes, Func<bool> cancelled = null)
         {
-            b = bytes;
+            b = bytes; this.cancelled = cancelled;
             shift = Math.Max(0, Find("%PDF-", 0, Math.Min(b.Length, 2048)));
             if (Find("%PDF-", 0, Math.Min(b.Length, 2048)) < 0) throw new PdfBrokenException("header");
             if (shift + 8 <= b.Length) { string v = Latin.GetString(b, shift + 5, 3); if (string.CompareOrdinal(v, "1.5") > 0 && string.CompareOrdinal(v, "2.0") <= 0) Version = v; }
             try { ReadXref(); CheckLock(); ReadPages(); }
             catch (PdfLockedException) { throw; }
             catch (OutOfMemoryException) { throw; }
+            catch (PdfHeavyException) { throw; }
+            catch (OperationCanceledException) { throw; }
             catch (Exception) { Rebuild(); }
             if (Pages == 0 && !rebuilt) Rebuild();
             if (Pages == 0) throw new PdfBrokenException("pages");
@@ -222,6 +228,33 @@ namespace PdfReducer
             catch (PdfBrokenException) { if (rebuilt) throw; Rebuild(); work(); }
         }
 
+        // Batas kerja dihitung dari ukuran file, jauh di atas kebutuhan PDF biasa.
+        void Spend(long bytes)
+        {
+            work += bytes;
+            if (work > 400000000 + 50L * b.Length) throw new PdfHeavyException();
+            if (cancelled != null && cancelled()) throw new OperationCanceledException();
+        }
+        /// Untuk daftar objek: isinya menjadi banyak objek kecil di memori.
+        byte[] DecodeTable(PdfStream s)
+        {
+            bool jpeg; long most = 32000000 + 32L * b.Length;
+            byte[] d = Decode(s, out jpeg, most + 1);
+            if (jpeg) return null;
+            if (d != null && (tables += d.Length) > most) throw new PdfHeavyException();
+            return d;
+        }
+        // Yang sudah pasti tidak ada tidak dicari lagi dari awal.
+        readonly Dictionary<string, int> missing = new Dictionary<string, int>();
+        int FindToEnd(string s, int from)
+        {
+            int m;
+            if (missing.TryGetValue(s, out m) && from >= m) return -1;
+            int at = Find(s, from, b.Length);
+            Spend((at < 0 ? b.Length : at) - from);
+            if (at < 0) missing[s] = from;
+            return at;
+        }
         int Find(string s, int from, int to)
         {
             for (int i = Math.Max(0, from); i <= to - s.Length; i++)
@@ -285,7 +318,7 @@ namespace PdfReducer
             int num;
             var s = ReadObject(pos, out num) as PdfStream;
             if (s == null) throw new PdfBrokenException("xref stream");
-            byte[] data = Decode(s);
+            byte[] data = DecodeTable(s);
             var w = Get(s.Dict, "W") as List<object>;
             if (data == null || w == null || w.Count < 3) throw new PdfBrokenException("xref stream");
             int w0 = Number(w[0], 0), w1 = Number(w[1], 0), w2 = Number(w[2], 0), p = 0;
@@ -309,7 +342,7 @@ namespace PdfReducer
         // File yang daftarnya rusak: telusuri seluruh isi file.
         void Rebuild()
         {
-            rebuilt = true;
+            rebuilt = true; work = tables = 0;
             xref.Clear(); cache.Clear(); loading.Clear(); Pages = 0; LongestSide = 0;
             var found = new List<KeyValuePair<int, int>>();
             var trailer = new PdfDict();
@@ -331,12 +364,14 @@ namespace PdfReducer
                 }
                 else if (b[i] == 's' && i > 0 && b[i - 1] != 'd' && (b[i + 6 < b.Length ? i + 6 : i] == 13 || b[i + 6 < b.Length ? i + 6 : i] == 10) && Find("stream", i, i + 6) == i)
                 {
-                    int e = Find("endstream", i + 6, b.Length);
+                    int e = FindToEnd("endstream", i + 6);
                     if (e > 0) i = e + 8;
                 }
                 else if (b[i] == 't' && i + 7 < b.Length && Find("trailer", i, i + 7) == i)
                 {
-                    try { Merge(trailer, new PdfLexer(b, i + 7, b.Length).Parse() as PdfDict); } catch (PdfBrokenException) { }
+                    var lx = new PdfLexer(b, i + 7, b.Length);
+                    try { Merge(trailer, lx.Parse() as PdfDict); } catch (PdfBrokenException) { }
+                    Spend(lx.Pos - i);
                 }
             }
             foreach (var f in found) xref[f.Key] = new Entry { Kind = 1, Off = f.Value };
@@ -402,8 +437,10 @@ namespace PdfReducer
             object o; Entry e;
             if (cache.TryGetValue(num, out o)) return o;
             if (!xref.TryGetValue(num, out e) || e.Kind == 0 || !loading.Add(num)) return null;
+            deep++;
             try
             {
+                if (deep > 100) throw new PdfHeavyException(); // rantai rujukan sepanjang ini menghabiskan stack
                 if (e.Kind == 1)
                 {
                     int got;
@@ -424,12 +461,12 @@ namespace PdfReducer
                 }
                 return o;
             }
-            finally { loading.Remove(num); }
+            finally { deep--; loading.Remove(num); }
         }
 
         Dictionary<int, object> Members(PdfStream s)
         {
-            byte[] data = Decode(s);
+            byte[] data = DecodeTable(s);
             if (data == null) throw new PdfBrokenException("objstm");
             int n = Number(Get(s.Dict, "N"), 0), first = Number(Get(s.Dict, "First"), 0);
             var head = new PdfLexer(data, 0, data.Length);
@@ -438,7 +475,9 @@ namespace PdfReducer
             {
                 long num = head.Int(), off = head.Int();
                 if (num < 0 || off < 0 || num > int.MaxValue || first + off > data.Length) break;
-                r[(int)num] = new PdfLexer(data, (int)(first + off), data.Length).Parse();
+                var lx = new PdfLexer(data, (int)(first + off), data.Length);
+                try { r[(int)num] = lx.Parse(); }
+                finally { Spend(lx.Pos - first - off); }
             }
             return r;
         }
@@ -452,7 +491,9 @@ namespace PdfReducer
             num = (int)n;
             lx.Skip();
             if (lx.At("endobj")) return null;
-            object o = lx.Parse();
+            object o;
+            try { o = lx.Parse(); }
+            finally { Spend(lx.Pos - pos); }
             var d = o as PdfDict;
             if (d == null) return o;
             if (!lx.Take("stream")) return d;
@@ -467,8 +508,8 @@ namespace PdfReducer
                 while (tail.Pos < b.Length && PdfLexer.IsSpace(b[tail.Pos])) tail.Pos++;
                 if (tail.At("endstream")) return new PdfStream(d, b, off, len);
             }
-            int stop = Find("endstream", off, b.Length);
-            if (stop < 0) stop = Find("endobj", off, b.Length);
+            int stop = FindToEnd("endstream", off);
+            if (stop < 0) stop = FindToEnd("endobj", off);
             if (stop < 0) stop = b.Length;
             if (stop > off && b[stop - 1] == 10) stop--;
             if (stop > off && b[stop - 1] == 13) stop--;
@@ -515,7 +556,8 @@ namespace PdfReducer
             byte[] d = Decode(s, out jpeg);
             return jpeg ? null : d;
         }
-        public byte[] Decode(PdfStream s, out bool jpeg)
+        /// most: isi yang dibutuhkan pemanggil. Sisanya tidak ikut dibuka, 0 berarti semua.
+        public byte[] Decode(PdfStream s, out bool jpeg, long most = 0)
         {
             jpeg = false;
             var data = new byte[s.Len];
@@ -528,7 +570,7 @@ namespace PdfReducer
                 var name = filters[i] as PdfName;
                 var parm = i < parms.Count ? parms[i] as PdfDict : null;
                 string key = name == null ? "" : name.Key;
-                if (key == "FlateDecode" || key == "Fl") { data = Unpredict(Zlib.Inflate(data), parm); if (data == null) return null; }
+                if (key == "FlateDecode" || key == "Fl") { data = Unpredict(Zlib.Inflate(data, i == filters.Count - 1 ? most : 0), parm); if (data == null) return null; }
                 else if (key == "ASCII85Decode" || key == "A85") data = Ascii85(data);
                 else if (key == "ASCIIHexDecode" || key == "AHx") data = AsciiHex(data);
                 else if ((key == "DCTDecode" || key == "DCT") && i == filters.Count - 1 && parm == null) jpeg = true;
@@ -601,14 +643,14 @@ namespace PdfReducer
 
     static class Zlib
     {
-        public static byte[] Inflate(byte[] d)
+        public static byte[] Inflate(byte[] d, long most = 0)
         {
             var o = new MemoryStream();
             if (d.Length < 3) return new byte[0];
             using (var z = new DeflateStream(new MemoryStream(d, 2, d.Length - 2), CompressionMode.Decompress))
             {
                 var buf = new byte[65536]; int n;
-                try { while ((n = z.Read(buf, 0, buf.Length)) > 0) { o.Write(buf, 0, n); if (o.Length > 1 << 29) throw new OutOfMemoryException(); } }
+                try { while ((n = z.Read(buf, 0, buf.Length)) > 0) { o.Write(buf, 0, n); if (most > 0 && o.Length >= most) break; if (o.Length > 1 << 29) throw new OutOfMemoryException(); } }
                 catch (InvalidDataException) { } // ekor rusak: pakai yang sudah terbaca
                 catch (IOException) { }
             }

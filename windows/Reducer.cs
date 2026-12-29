@@ -44,7 +44,7 @@ namespace PdfReducer
             int pages = 0;
             if (!photo)
             {
-                pdf = new PdfFile(bytes);
+                pdf = new PdfFile(bytes, cancelled);
                 pdf.Retry(Collect);
                 r.Signed = signed;
                 pages = pdf.Pages;
@@ -86,7 +86,7 @@ namespace PdfReducer
                 pdf = null; bytes = null;
                 if (r.After >= r.Before * 0.99) return r;
                 // Baca ulang hasilnya sebelum diberikan ke pengguna.
-                if (!photo && new PdfFile(File.ReadAllBytes(temp)).Pages != pages) throw new PdfBrokenException("verify");
+                if (!photo && new PdfFile(File.ReadAllBytes(temp), cancelled).Pages != pages) throw new PdfBrokenException("verify");
                 r.Output = MoveToFree(temp, folder, Path.GetFileNameWithoutExtension(input) + "-kecil", extension);
                 return r;
             }
@@ -355,8 +355,9 @@ namespace PdfReducer
             Space cs = d.ContainsKey("ColorSpace") ? ColorSpace(d["ColorSpace"]) : null;
             if (cs == null) return null;
 
+            if (Hollow(w, h, cs.N, s.Len)) return null;
             bool jpeg;
-            byte[] data = pdf.Decode(s, out jpeg);
+            byte[] data = pdf.Decode(s, out jpeg, ((long)w * cs.N + 1) * h);
             if (data == null) return null;
             byte[] result; int tw, th;
             if (jpeg)
@@ -365,7 +366,11 @@ namespace PdfReducer
                 data = CleanJpeg(data, cs.N);
                 if (data == null) return null;
                 using (var ms = new MemoryStream(data))
-                using (var img = Image.FromStream(ms, false, false)) result = Encode(img, out tw, out th);
+                using (var img = Image.FromStream(ms, false, false))
+                {
+                    if ((long)img.Width * img.Height > 150000000 || Hollow(img.Width, img.Height, cs.N, s.Len)) return null; // ukuran di PDF bisa berbeda dari isi JPEG
+                    result = Encode(img, out tw, out th);
+                }
             }
             else
             {
@@ -382,6 +387,9 @@ namespace PdfReducer
             if (cs.N != 3) n["ColorSpace"] = new PdfName("DeviceRGB");
             return new PdfStream(n, result, 0, result.Length);
         }
+
+        // Gambar raksasa yang nyaris kosong: sudah kecil di file, tetapi memakan ratusan MB saat dibuka.
+        static bool Hollow(int w, int h, int n, int stored) { long raw = (long)w * h * n; return raw > 64000000 && raw / 100 > stored; }
 
         byte[] Encode(Image img, out int tw, out int th)
         {

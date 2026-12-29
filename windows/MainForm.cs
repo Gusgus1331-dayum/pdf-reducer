@@ -424,6 +424,7 @@ namespace PdfReducer
                 catch (PdfLockedException) { failed = true; detail = "Dikunci kata sandi. Buka kuncinya dulu"; }
                 catch (UnauthorizedAccessException) { failed = true; detail = "Tidak boleh menyimpan di folder ini. Pilih folder lain"; }
                 catch (OutOfMemoryException) { failed = true; detail = "Terlalu besar untuk memori komputer ini"; }
+                catch (PdfHeavyException) { failed = true; detail = "Isinya terlalu rumit untuk diproses"; }
                 catch (IOException e) { failed = true; detail = e is FileNotFoundException || e is DirectoryNotFoundException ? "File atau foldernya tidak ditemukan" : "Gagal dibaca atau disimpan. Cek sisa ruang disk"; }
                 catch (PhotoUnsupportedException) { failed = true; detail = "Foto CMYK atau foto yang sangat besar belum didukung"; }
                 catch (Exception) { failed = true; detail = "File ini rusak atau tidak bisa dibaca"; }
