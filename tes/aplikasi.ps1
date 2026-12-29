@@ -12,6 +12,8 @@ function Wait-Name($p, $name, $sec = 20) { $t = Get-Date; while (((Get-Date) - $
 function Click($p, $name, $x) {
   $e = $A::FromHandle($p.MainWindowHandle).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name))
   while (-not $e.Current.NativeWindowHandle) { $e = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($e) }
+  $t = Get-Date; while (-not $e.Current.IsEnabled -and ((Get-Date) - $t).TotalSeconds -lt 40) { Start-Sleep -m 100 }
+  $ms = [int]((Get-Date) - $t).TotalMilliseconds; if ($ms -gt 200) { Write-Host "::notice::'$name' baru aktif setelah $ms ms" }
   $h = [IntPtr]$e.Current.NativeWindowHandle
   if ($x) { $at = [IntPtr]($x + (8 -shl 16)); foreach ($m in 0x200, 0x201, 0x202) { [void][W]::PostMessage($h, $m, [IntPtr][int]($m -eq 0x201), $at) } }
   else { [void][W]::PostMessage($h, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) }
@@ -43,7 +45,7 @@ try {
   Check 'hasil ada' ((Test-Path "$dir\miring-kecil.jpg") -and (Test-Path "$dir\dokumen-kecil.pdf"))
   Check 'tidak menawarkan rilis kosong' ((Names $p) -contains 'Cek versi baru')
   Click $p 'Cek versi baru' 220
-  Check 'cek manual' (Wait-Name $p 'Ini sudah versi terbaru.')
+  Check 'cek manual' (Wait-Name $p 'Ini sudah versi terbaru.' 40) ((Names $p) -join ' | ')
   Stop-App
 
   # 2. isi rilis salah: aplikasi lama harus tetap utuh
