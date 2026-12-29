@@ -10,8 +10,11 @@ $p=Start-App; Start-Sleep 1; Mem $p 'idle'; Shot $p 'a-kosong'; $p.CloseMainWind
 $d="$PWD\hasil"; mkdir $d -f|Out-Null; mkdir "$env:APPDATA\PDF Reducer" -f|Out-Null; Set-Content "$env:APPDATA\PDF Reducer\settings.txt" @('1','folder',$d)
 $p=Start-App ((Get-ChildItem citest\pdf\*.pdf|%{'"'+$_.FullName+'"'}) -join ' '); Start-Sleep 1; Shot $p 'b-siap'
 $b=Btn $p 'Kecilkan 4 PDF'; $sw=[Diagnostics.Stopwatch]::StartNew(); Click $b
-while($sw.Elapsed.TotalSeconds -lt 40 -and -not (Btn $p 'Kecilkan PDF')){Start-Sleep -m 50; $p.Refresh(); $mx=[Math]::Max([int]$mx,[int]($p.WorkingSet64/1MB))}; "max $mx MB"
+while($sw.Elapsed.TotalSeconds -lt 40 -and -not (Btn $p 'Buka folder hasil')){Start-Sleep -m 50; $p.Refresh(); $mx=[Math]::Max([int]$mx,[int]($p.WorkingSet64/1MB))}; "max $mx MB"
 "work $($sw.ElapsedMilliseconds)ms"; Start-Sleep 1; Shot $p 'c-selesai'; Mem $p 'after'
 (Get-ChildItem $d -Force | % {"$($_.Name) $($_.Length)"})
 $l=Btn $p 'Cara pakai'; if($l){try{Click $l}catch{"link: $_"; $k=$l.FindFirst('Descendants',[Windows.Automation.Condition]::TrueCondition); if($k){Click $k}}}; Start-Sleep 1; Shot $p 'd-panduan'
+$k=Btn $p 'Kembali'; Click $k; Start-Sleep 1; $k=Btn $p 'Pilih folder'; Click $k; Start-Sleep 4
+$b=New-Object Drawing.Bitmap 1024,768;$g=[Drawing.Graphics]::FromImage($b);$g.CopyFromScreen(0,0,0,0,$b.Size);$b.Save("$PWD\res\e-folder.png")
+$w=$A::FromHandle($p.MainWindowHandle);$ok=$w.FindFirst('Descendants',(New-Object Windows.Automation.PropertyCondition $A::NameProperty,'Pilih folder ini')); "dialog $($null -ne $ok)"; if($ok){[void][W]::PostMessage([IntPtr]$ok.Current.NativeWindowHandle,0xF5,0,0)}; Start-Sleep 2; Shot $p 'f-setelah'; Get-Content "$env:APPDATA\PDF Reducer\settings.txt"
 "alive $(!$p.HasExited)"; $p.Kill()

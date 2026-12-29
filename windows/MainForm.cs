@@ -198,12 +198,18 @@ namespace PdfReducer
             SaveSettings();
             Sync();
         }
-        int Pending() { int n = 0; foreach (Item i in list.Items) if (!i.Done) n++; return n; }
+        // File yang gagal baru dicoba lagi kalau tidak ada hasil lain yang bisa dibuka.
+        List<Item> Todo()
+        {
+            var fresh = new List<Item>(); var failed = new List<Item>();
+            foreach (Item i in list.Items) if (i.Failed) failed.Add(i); else if (!i.Done) fresh.Add(i);
+            return fresh.Count > 0 || AnyOutput() ? fresh : failed;
+        }
         bool AnyOutput() { foreach (Item i in list.Items) if (i.Output != null) return true; return false; }
 
         void Sync()
         {
-            int n = Pending();
+            int n = Todo().Count;
             bool any = list.Items.Count > 0;
             go.Text = working ? "Batalkan" : !any ? "Pilih PDF" : n > 0 || !AnyOutput() ? (n > 1 ? "Kecilkan " + n + " PDF" : "Kecilkan PDF") : "Buka folder hasil";
             go.Enabled = working || !any || n > 0 || AnyOutput();
@@ -255,16 +261,15 @@ namespace PdfReducer
         {
             if (working) { cancel = true; go.Enabled = false; status.Text = "Membatalkan"; return; }
             if (list.Items.Count == 0) { Browse(); return; }
-            if (Pending() == 0) { Open(lastFolder); return; }
-            var todo = new List<Item>();
-            foreach (Item i in list.Items) if (!i.Done) todo.Add(i);
+            List<Item> todo = Todo();
+            if (todo.Count == 0) { Open(lastFolder); return; }
             Level level = Chosen(); string target = other.Checked ? folder : null;
             working = true; cancel = false; Sync();
             new Thread(() => Work(todo, level, target)) { IsBackground = true }.Start();
         }
         void Work(List<Item> todo, Level level, string target)
         {
-            long before = 0, after = 0; int ok = 0, n = 0;
+            long before = 0, after = 0; int ok = 0, bad = 0, n = 0;
             foreach (Item it in todo)
             {
                 if (cancel) break;
@@ -290,6 +295,7 @@ namespace PdfReducer
                 catch (OutOfMemoryException) { failed = true; detail = "Terlalu besar untuk memori komputer ini"; }
                 catch (IOException e) { failed = true; detail = e is FileNotFoundException || e is DirectoryNotFoundException ? "File atau foldernya tidak ditemukan" : "Gagal dibaca atau disimpan. Cek sisa ruang disk"; }
                 catch (Exception) { failed = true; detail = "PDF ini rusak atau tidak bisa dibaca"; }
+                if (failed) bad++;
                 Ui(() =>
                 {
                     it.Done = !failed; it.Failed = failed; it.Detail = detail; it.Right = right;
@@ -304,6 +310,7 @@ namespace PdfReducer
             {
                 working = false; Sync();
                 status.Text = cancel ? "Dibatalkan." : ok > 0 ? "Selesai. Hemat " + Human(before - after) + "." : "Tidak ada file yang dikecilkan.";
+                if (!cancel && bad > 0) status.Text += " " + bad + " file gagal, lihat daftarnya.";
                 if (closing) Close();
             });
         }
