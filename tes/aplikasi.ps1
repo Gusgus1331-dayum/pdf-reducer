@@ -60,7 +60,7 @@ try {
 
   # Target ukuran, lalu menu klik kanan sungguhan dengan beberapa file sekaligus
   $set = "$env:APPDATA\PDF Reducer\settings.txt"
-  Set-Content $set @('3', 'same', '', '30 KB')
+  mkdir (Split-Path $set) -Force | Out-Null; Set-Content $set @('3', 'same', '', '30 KB')
   Remove-Item "$dir\*-kecil*"
   $p = Start-Process $app -PassThru
   Check 'pilihan batas terlihat' (Wait-Name $p 'Maksimal per file')

@@ -82,7 +82,7 @@ namespace PdfReducer
             add = Link("Tambah file", 24, 260, 120, false); add.LinkClicked += (s, e) => Browse();
             clear = Link("Kosongkan daftar", 266, 260, 150, true); clear.LinkClicked += (s, e) => { list.Items.Clear(); Sync(); };
 
-            Heading("Seberapa kecil?", 24, 294, 300, 9.75f);
+            Heading("Seberapa kecil?", 24, 294, 140, 9.75f);
             var levels = new Panel(); Place(levels, 24, 318, 392, 60);
             string[] names = { "Ringan", "Sedang", "Maksimal", "Target" }, hints = { "Siap cetak", "Email, WA", "Terkecil", "Batas KB" };
             for (int i = 0; i < 4; i++)
