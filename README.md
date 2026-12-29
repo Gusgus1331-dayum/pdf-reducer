@@ -6,7 +6,7 @@ Mengecilkan ukuran file PDF langsung di komputer atau HP. Ringan, bisa dipakai t
 
 **Di Windows**
 
-1. [Unduh PDF-Reducer.exe](https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest/download/PDF-Reducer.exe) (sekitar 60 KB), lalu klik dua kali. Tidak perlu instalasi.
+1. [Unduh PDF-Reducer.exe](https://github.com/Gusgus1331-dayum/pdf-reducer/raw/main/PDF-Reducer.exe) (sekitar 60 KB), lalu klik dua kali. Tidak perlu instalasi.
 2. Tarik PDF ke jendelanya, atau klik kotaknya. Boleh beberapa file sekaligus.
 3. Pilih seberapa kecil, dan pilih folder untuk menyimpan hasilnya.
 4. Klik **Kecilkan PDF**. Hasilnya file baru berakhiran `-kecil`, dan file aslinya tidak diubah.
@@ -50,7 +50,7 @@ Resolusi dihitung seolah foto memenuhi satu halaman. Teks tidak diubah menjadi g
 dotnet build windows -c Release -o out
 ```
 
-Untuk merilis versi baru, buat tag seperti `v2.1.0`. GitHub Actions akan membuat `.exe` dan halaman rilisnya.
+Untuk versi baru: naikkan `<Version>` di `windows/PdfReducer.csproj`, build, lalu salin `out/PDF-Reducer.exe` ke folder utama. Nomor versi terlihat di pojok kiri bawah aplikasi.
 
 **Versi browser** ada di `src/`. `index.html` dan `sw.js` di folder utama dibuat otomatis, jadi jangan diedit langsung.
 

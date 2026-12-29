@@ -3,7 +3,6 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>PDF-Reducer</AssemblyName>
     <RootNamespace>PdfReducer</RootNamespace>
     <Product>PDF Reducer</Product>
@@ -18,4 +17,8 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
 </Project>

@@ -22,7 +22,7 @@ namespace PdfReducer
 
     sealed class MainForm : Form
     {
-        const string Releases = "https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest";
+        const string Home = "https://github.com/Gusgus1331-dayum/pdf-reducer";
         static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
         static readonly string SettingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PDF Reducer", "settings.txt");
 
@@ -96,7 +96,7 @@ namespace PdfReducer
             var version = new Version(Application.ProductVersion);
             var v = new Label { Text = "Versi " + version.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 588, 150, 20);
             update = Link("Cek versi baru", 266, 588, 150, true); update.Font = Theme.Font(8.25f);
-            update.LinkClicked += (s, e) => Open(Releases);
+            update.LinkClicked += (s, e) => Open(Home);
 
             BuildGuide();
             LoadSettings();
