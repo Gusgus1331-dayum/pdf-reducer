@@ -50,7 +50,7 @@ try {
   Check 'hasil ada' ((Test-Path "$dir\miring-kecil.jpg") -and (Test-Path "$dir\dokumen-kecil.pdf"))
   Check 'tidak menawarkan rilis kosong' ((Names $p) -contains 'Cek versi baru')
   foreach ($i in 1..5) {
-    Click $p 'Cek versi baru' 220
+    Click $p 'Cek versi baru'
     Check "cek manual $i" (Wait-Name $p 'Ini sudah versi terbaru.' 20) ((Names $p) -join ' | ')
     Click $p 'Kosongkan daftar' 130; Start-Sleep -m 300
     Click $p 'Cara pakai' 80; Check "panduan $i" (Wait-Name $p '1. Masukkan file' 5); Click $p 'Kembali'; Start-Sleep -m 300
@@ -62,7 +62,7 @@ try {
   Copy-Item $Exe "$srv\rilis.exe"; $hash = (Get-FileHash $app).Hash
   $p = Start-Process $app -PassThru
   Check 'tulisan update muncul' (Wait-Name $p 'Update ke versi 9.9.9')
-  Click $p 'Update ke versi 9.9.9' 220
+  Click $p 'Update ke versi 9.9.9'
   Check 'rilis salah ditolak' (Wait-Name $p 'File versi baru di GitHub belum benar*')
   Check 'aplikasi lama utuh' ((Get-FileHash $app).Hash -eq $hash -and -not (Test-Path "$app.baru"))
   Stop-App
@@ -71,7 +71,7 @@ try {
   Copy-Item $Baru "$srv\rilis.exe" -Force
   $p = Start-Process $app -PassThru
   [void](Wait-Name $p 'Update ke versi 9.9.9')
-  Click $p 'Update ke versi 9.9.9' 220
+  Click $p 'Update ke versi 9.9.9'
   Check 'versi lama menutup' ($p.WaitForExit(20000))
   $q = Get-Process PDF-Reducer -ErrorAction SilentlyContinue | select -First 1
   Check 'versi baru terbuka' ($q -and (Wait-Name $q 'Aplikasi sudah diperbarui ke versi 9.9.9.'))

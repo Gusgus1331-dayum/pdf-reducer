@@ -43,7 +43,7 @@ namespace PdfReducer
 
     sealed class FlatBtn : Button
     {
-        public bool Primary; bool hover;
+        public bool Primary, Link; bool hover;
         public FlatBtn() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); Cursor = Cursors.Hand; }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
@@ -51,6 +51,13 @@ namespace PdfReducer
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(Color.White);
+            if (Link) // tombol yang tampil seperti link, rata kanan
+            {
+                TextFormatFlags right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter;
+                if (hover || Focused && ShowFocusCues) using (var f = new Font(Font, FontStyle.Underline)) Theme.Text(e.Graphics, Text, f, ClientRectangle, Theme.GreenDark, right);
+                else Theme.Text(e.Graphics, Text, Font, ClientRectangle, Enabled ? Theme.Green : Theme.Soft, right);
+                return;
+            }
             Color fill = Primary ? (!Enabled ? Theme.Line : hover ? Theme.GreenDark : Theme.Green) : hover && Enabled ? Theme.Pale : Color.White;
             Theme.Box(e.Graphics, ClientRectangle, fill, Primary ? fill : Theme.Line);
             if (Focused && ShowFocusCues) { var r = ClientRectangle; r.Inflate(-Theme.Px(4), -Theme.Px(4)); Theme.Box(e.Graphics, r, Color.Transparent, Primary ? Color.White : Theme.Green); }

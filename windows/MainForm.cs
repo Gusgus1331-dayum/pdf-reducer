@@ -29,8 +29,8 @@ namespace PdfReducer
         readonly FileList list = new FileList();
         readonly LevelTile[] tiles = new LevelTile[3];
         readonly RadioButton same = new RadioButton(), other = new RadioButton();
-        readonly FlatBtn go = new FlatBtn { Primary = true }, pick = new FlatBtn();
-        readonly LinkLabel add, clear, help, update;
+        readonly FlatBtn go = new FlatBtn { Primary = true }, pick = new FlatBtn(), update = new FlatBtn { Link = true };
+        readonly LinkLabel add, clear, help;
         readonly Label status = new Label();
         readonly Panel guide = new Panel();
         string folder = "", lastFolder;
@@ -95,8 +95,8 @@ namespace PdfReducer
             go.Click += (s, e) => Go();
             Place(status, 24, 554, 392, 22); status.ForeColor = Theme.Soft; status.AutoEllipsis = true;
             var v = new Label { Text = "Versi " + Updater.Current.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 588, 150, 20);
-            update = Link("Cek versi baru", 176, 588, 240, true); update.Font = Theme.Font(8.25f);
-            update.LinkClicked += (s, e) => { if (newer != null) Upgrade(); else CheckUpdate(true); };
+            update.Text = "Cek versi baru"; Place(update, 256, 582, 160, 28); update.Font = Theme.Font(8.25f);
+            update.Click += (s, e) => { if (newer != null) Upgrade(); else CheckUpdate(true); };
 
             BuildGuide();
             LoadSettings();
