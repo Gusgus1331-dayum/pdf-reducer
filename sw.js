@@ -1,5 +1,5 @@
 // Dibuat oleh build.mjs dari src/sw.js. Menyimpan aplikasi supaya bisa dibuka tanpa internet.
-const CACHE = 'pdf-reducer-aa1f562e76b5';
+const CACHE = 'pdf-reducer-d0d9a31180eb';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -24,11 +24,13 @@ export async function compress(bytes, level, onProgress = () => {}) {
 
   const maxLong = Math.round((longestPageSide(doc) / 72) * dpi);
   const entries = ctx.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFRawStream);
+  // Topeng transparansi harus tetap abu-abu, jadi tidak boleh dijadikan JPEG berwarna.
+  const masks = new Set(entries.map(([, o]) => o.dict.get(N('SMask'))).filter((r) => r instanceof PDFRef));
   let images = 0;
   for (let i = 0; i < entries.length; i++) {
     const [ref, stream] = entries[i];
     let next = null;
-    if (stream.dict.lookup(N('Subtype')) === N('Image')) {
+    if (stream.dict.lookup(N('Subtype')) === N('Image') && !masks.has(ref)) {
       try {
         next = await shrinkImage(ctx, stream, maxLong, q);
         if (next) images++;
