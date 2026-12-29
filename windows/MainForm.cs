@@ -35,8 +35,12 @@ namespace PdfReducer
         readonly LevelTile[] tiles = new LevelTile[4];
         readonly ComboBox limit = new ComboBox();
         readonly CheckBox menu = new CheckBox();
-        readonly System.Windows.Forms.Timer auto = new System.Windows.Forms.Timer { Interval = 700 };
-        bool autoWaiting;
+        readonly System.Windows.Forms.Timer auto = new System.Windows.Forms.Timer { Interval = 500 };
+        bool autoWaiting, autoRun;
+        // Dari klik kanan: tanpa jendela, hasilnya diberitahukan lewat notifikasi.
+        readonly bool quiet;
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly System.Windows.Forms.Timer leave = new System.Windows.Forms.Timer { Interval = 7000 };
         readonly RadioButton same = new RadioButton(), other = new RadioButton();
         readonly FlatBtn go = new FlatBtn { Primary = true }, pick = new FlatBtn(), update = new FlatBtn { Link = true };
         readonly LinkLabel add, clear, help;
@@ -49,6 +53,7 @@ namespace PdfReducer
 
         public MainForm(string[] args, Gate gate, bool quick)
         {
+            this.quiet = quick;
             using (Graphics g = CreateGraphics()) Theme.Scale = g.DpiX / 96f;
             Text = "PDF Reducer";
             Font = Theme.Font(9.75f);
@@ -114,32 +119,73 @@ namespace PdfReducer
             update.Click += (s, e) => { if (newer != null) Upgrade(); else CheckUpdate(true); };
 
             menu.Text = "Tampilkan di menu klik kanan Windows"; menu.ForeColor = Theme.Soft; Place(menu, 24, 580, 392, 26);
-            try { ExplorerMenu.Refresh(); menu.Checked = ExplorerMenu.Installed; }
+            try { menu.Checked = ExplorerMenu.Installed; }
             catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { menu.Enabled = false; }
             menu.CheckedChanged += (s, e) =>
             {
-                try { ExplorerMenu.Set(menu.Checked); status.Text = menu.Checked ? "Siap. Klik kanan PDF atau foto, pilih Kecilkan." : "Menu klik kanan dihapus."; }
+                try { ExplorerMenu.Set(menu.Checked, SettingName()); status.Text = menu.Checked ? "Siap. Klik kanan PDF atau gambar, pilih Kecilkan." : "Menu klik kanan dihapus."; }
                 catch (Exception x) when (x is UnauthorizedAccessException || x is System.Security.SecurityException) { status.Text = "Windows tidak mengizinkan perubahan menu klik kanan."; }
             };
 
             BuildGuide();
             LoadSettings();
+            RefreshMenu();
             limit.TextChanged += (s, e) => Changed();
             // Dipasang setelah pengaturan dimuat supaya tidak langsung terpicu.
             foreach (var t in tiles) t.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) Changed(); };
             other.CheckedChanged += (s, e) => { if (other.Checked && folder == "" && !PickFolder()) same.Checked = true; Changed(); };
-            auto.Tick += (s, e) => { auto.Stop(); if (working || upgrading) autoWaiting = true; else if (Todo().Count > 0) Go(); };
+            auto.Tick += (s, e) =>
+            {
+                auto.Stop();
+                if (working || upgrading) { autoWaiting = true; return; }
+                autoRun = true;
+                if (Todo().Count > 0) Go();
+                if (!working) Notify(); // tidak ada yang bisa dikerjakan: sebutkan alasannya
+            };
+            leave.Tick += (s, e) => { leave.Stop(); closing = true; Application.ExitThread(); };
+            tray.Icon = Icon ?? SystemIcons.Application; tray.Text = "PDF Reducer";
+            tray.BalloonTipClicked += (s, e) => { if (lastFolder != null) Open(lastFolder); };
             AddFiles(Array.FindAll(args, a => a != Updated && a != ExplorerMenu.Argument));
             Sync();
             if (quick) auto.Start(); // beri waktu file lain yang dipilih bersamaan untuk ikut masuk
-            Shown += (s, e) => gate.Listen(p =>
+            Func<string, bool> accept = p =>
             {
-                if (closing || upgrading) return false;
-                Ui(() => { AddFiles(new[] { p }); auto.Stop(); auto.Start(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); });
-                return true;
-            });
+                try
+                {
+                    return (bool)Invoke((Func<bool>)(() =>
+                    {
+                        if (closing || upgrading) return false;
+                        leave.Stop(); AddFiles(new[] { p }); auto.Stop(); auto.Start();
+                        return true;
+                    }));
+                }
+                catch (InvalidOperationException) { return false; }
+            };
+            if (quiet) { CreateHandle(); tray.Visible = true; gate.Listen(accept); CheckUpdate(false); }
+            else Shown += (s, e) => gate.Listen(accept);
             if (Array.IndexOf(args, Updated) >= 0) status.Text = "Aplikasi sudah diperbarui ke versi " + Updater.Current.ToString(3) + ".";
             Shown += (s, e) => CheckUpdate(false);
+        }
+
+        protected override void SetVisibleCore(bool value) { base.SetVisibleCore(value && !quiet); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { tray.Dispose(); auto.Dispose(); leave.Dispose(); }
+            base.Dispose(disposing);
+        }
+        void Notify()
+        {
+            autoRun = false;
+            string first = null; int bad = 0;
+            foreach (Item i in list.Items) if (i.Failed) { bad++; first = first ?? i.Name + ": " + i.Detail; }
+            string text = status.Text;
+            if (list.Items.Count == 1) { var i = (Item)list.Items[0]; text = i.Name + ": " + i.Detail; if (text.Length < 10 || !i.Done && !i.Failed) text = status.Text; }
+            else if (first != null) text += "\n" + first;
+            if (newer != null) text += "\nVersi " + newer.Number + " tersedia. Buka aplikasinya untuk update.";
+            if (text.Length > 250) text = text.Substring(0, 247) + "...";
+            tray.Visible = true;
+            tray.ShowBalloonTip(5000, bad > 0 && !AnyOutput() ? "Gagal dikecilkan" : AnyOutput() ? "Selesai dikecilkan" : "PDF Reducer", text == "" ? "Tidak ada file yang dikecilkan." : text, bad > 0 ? ToolTipIcon.Warning : ToolTipIcon.None);
+            if (quiet) leave.Start();
         }
 
         // ---- penyusun tampilan ----
@@ -180,7 +226,7 @@ namespace PdfReducer
                 y += 78;
             }
             Heading("Lebih cepat lewat klik kanan", 24, y, 392, 10f, guide);
-            Place(new Label { ForeColor = Theme.Soft, Text = "Centang \"Tampilkan di menu klik kanan Windows\", lalu klik kanan file dan pilih Kecilkan. Di Windows 11 ada di Tampilkan opsi lainnya." }, 21, y + 22, 395, 58, guide);
+            Place(new Label { ForeColor = Theme.Soft, Text = "Centang menu klik kanan di jendela utama. Lalu klik kanan file dan pilih Kecilkan. Hasilnya langsung jadi tanpa membuka jendela, dengan pilihan terakhirmu. Di Windows 11 ada di Tampilkan opsi lainnya." }, 21, y + 22, 395, 58, guide);
             y += 78;
             Heading("Perlu diketahui", 24, y, 392, 10f, guide);
             Place(new Label { ForeColor = Theme.Soft, Text = "PDF yang isinya hanya teks biasanya cuma mengecil sedikit. PDF berkata sandi harus dibuka kuncinya dulu. File kamu tidak dikirim ke mana pun. Internet hanya dipakai untuk mengecek versi baru di GitHub." }, 21, y + 22, 395, 78, guide);
@@ -295,6 +341,14 @@ namespace PdfReducer
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            RefreshMenu();
+        }
+        string SettingName() { return Chosen() == Level.Target ? ParseLimit(limit.Text) > 0 ? "Target " + limit.Text.Trim() : "Target" : Chosen().ToString(); }
+        void RefreshMenu()
+        {
+            try { ExplorerMenu.Refresh(SettingName()); }
+            catch (UnauthorizedAccessException) { }
+            catch (System.Security.SecurityException) { }
         }
         Level Chosen() { return tiles[0].Checked ? Level.Ringan : tiles[2].Checked ? Level.Maksimal : tiles[3].Checked ? Level.Target : Level.Sedang; }
         /// "200 KB", "200", "1,5 MB". 1 KB dihitung 1000 byte supaya pasti lolos di portal mana pun. 0 kalau tidak valid.
@@ -367,6 +421,7 @@ namespace PdfReducer
                 if (!cancel && bad > 0) status.Text += " " + bad + " file gagal, lihat daftarnya.";
                 if (closing) Close();
                 else if (autoWaiting && !cancel && Todo().Count > 0) Go();
+                else if (autoRun) Notify();
                 autoWaiting = false;
             });
         }

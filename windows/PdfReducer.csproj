@@ -7,7 +7,7 @@
     <RootNamespace>PdfReducer</RootNamespace>
     <Product>PDF Reducer</Product>
     <AssemblyTitle>PDF Reducer</AssemblyTitle>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <LangVersion>7.3</LangVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>

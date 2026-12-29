@@ -23,25 +23,29 @@ namespace PdfReducer
         {
             get { using (var k = Registry.CurrentUser.OpenSubKey(KeyOf(".pdf"))) return k != null; }
         }
-        public static void Set(bool on)
+        static string Label(string type, string setting) { return (type == ".pdf" ? "Kecilkan PDF" : "Kecilkan gambar") + " (" + setting + ")"; }
+
+        /// setting ditulis di menu, misalnya "Sedang" atau "Target 200 KB".
+        public static void Set(bool on, string setting)
         {
             foreach (string t in Types)
             {
                 if (!on) { Registry.CurrentUser.DeleteSubKeyTree(KeyOf(t), false); continue; }
                 using (var k = Registry.CurrentUser.CreateSubKey(KeyOf(t)))
                 {
-                    k.SetValue("MUIVerb", "Kecilkan dengan PDF Reducer");
+                    k.SetValue("MUIVerb", Label(t, setting));
                     k.SetValue("Icon", "\"" + Application.ExecutablePath + "\"");
                     using (var c = k.CreateSubKey("command")) c.SetValue("", Command);
                 }
             }
         }
-        /// Aplikasinya mungkin sudah dipindah ke folder lain.
-        public static void Refresh()
+        /// Samakan menu dengan pengaturan terbaru dan letak aplikasi sekarang.
+        public static void Refresh(string setting)
         {
-            using (var c = Registry.CurrentUser.OpenSubKey(KeyOf(".pdf") + @"\command"))
-                if (c == null || (string)c.GetValue("") == Command) return;
-            Set(true);
+            using (var k = Registry.CurrentUser.OpenSubKey(KeyOf(".pdf")))
+            using (var c = k == null ? null : k.OpenSubKey("command"))
+                if (c == null || (string)c.GetValue("") == Command && (string)k.GetValue("MUIVerb") == Label(".pdf", setting)) return;
+            Set(true, setting);
         }
     }
 

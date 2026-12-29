@@ -13,7 +13,7 @@ Mengecilkan ukuran PDF dan foto langsung di komputer, atau PDF di HP. Ringan, bi
 
 Aplikasi ini belum punya sertifikat penerbit, jadi Windows bisa menampilkan "Windows protected your PC" saat pertama dibuka. Klik **More info**, lalu **Run anyway**.
 
-Lebih cepat lagi: centang **Tampilkan di menu klik kanan Windows**, lalu klik kanan PDF atau foto di File Explorer dan pilih **Kecilkan dengan PDF Reducer**. Di Windows 11 letaknya di **Tampilkan opsi lainnya**. Bisa sampai 15 file sekaligus. Hapus centangnya sebelum membuang aplikasi ini.
+Lebih cepat lagi: centang **Tampilkan di menu klik kanan Windows**, lalu klik kanan file di File Explorer dan pilih **Kecilkan gambar** atau **Kecilkan PDF**. Hasilnya langsung jadi tanpa membuka jendela, dan muncul notifikasi setelah selesai. Tingkat dan tempat simpannya mengikuti pilihan terakhir di aplikasi. Di Windows 11 letaknya di **Tampilkan opsi lainnya**. Bisa sampai 15 file sekaligus. Hapus centangnya sebelum membuang aplikasi ini.
 
 Kalau ada versi baru, muncul tulisan **Update ke versi ...** di pojok kanan bawah. Klik sekali, dan aplikasinya memperbarui diri lalu terbuka lagi. Fitur ini ada mulai versi 2.1.0. Internet hanya dipakai untuk mengecek dan mengunduh versi baru dari GitHub.
 
@@ -63,7 +63,7 @@ dotnet build windows -c Release -o out
 Merilis versi baru:
 
 1. Naikkan `<Version>` di `windows/PdfReducer.csproj`, build, lalu salin `out/PDF-Reducer.exe` ke folder utama.
-2. Buat rilis di GitHub dengan tag yang sama, misalnya `v2.3.0`, dan lampirkan `PDF-Reducer.exe`. Nama filenya jangan diganti.
+2. Buat rilis di GitHub dengan tag yang sama, misalnya `v2.4.0`, dan lampirkan `PDF-Reducer.exe`. Nama filenya jangan diganti.
 
 Aplikasi yang sudah terpasang baru menawarkan update setelah langkah 2 selesai.
 

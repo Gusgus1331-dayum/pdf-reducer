@@ -69,29 +69,30 @@ try {
   Check 'menu dipasang' (Wait-Name $p 'Siap. Klik kanan*')
   Stop-App
   $folder = (New-Object -ComObject Shell.Application).NameSpace($dir)
-  $verb = $folder.ParseName('miring.jpg').Verbs() | ? { $_.Name -replace '&' -eq 'Kecilkan dengan PDF Reducer' }
+  $verb = $folder.ParseName('miring.jpg').Verbs() | ? { $_.Name -replace '&' -eq 'Kecilkan gambar (Target 30 KB)' }
   Check 'menu muncul di Explorer' ($null -ne $verb)
   function Hasil($f, $sec) { $t = Get-Date; while (-not (Test-Path $f) -and ((Get-Date) - $t).TotalSeconds -lt $sec) { Start-Sleep -m 100 }; Test-Path $f }
   $verb.DoIt()
-  if (-not (Hasil "$dir\miring-kecil.jpg" 8)) {
-    $q = Get-Process PDF-Reducer -ErrorAction SilentlyContinue | select -First 1
-    "::notice::DoIt: proses=$($null -ne $q) layar=$(if ($q) { (Names $q) -join ' | ' }) perintah=$((Get-CimInstance Win32_Process -Filter "Name='PDF-Reducer.exe'").CommandLine)"
-    Stop-App
-    Start-Process "$dir\miring.jpg" -Verb PDFReducer
+  $jendela = $false; $t = Get-Date
+  while (-not (Test-Path "$dir\miring-kecil.jpg") -and ((Get-Date) - $t).TotalSeconds -lt 20) {
+    Get-Process PDF-Reducer -ErrorAction SilentlyContinue | % { if ($_.MainWindowHandle -ne 0) { $jendela = $true } }; Start-Sleep -m 50
   }
-  $ok = Hasil "$dir\miring-kecil.jpg" 10
-  $q = Get-Process PDF-Reducer -ErrorAction SilentlyContinue | select -First 1
-  Check 'klik kanan langsung mengecilkan' $ok $(if ($q) { (Names $q) -join ' | ' } else { 'tidak ada proses' })
+  Check 'klik kanan langsung mengecilkan' (Test-Path "$dir\miring-kecil.jpg")
   Start-Sleep 1
   Check 'pas di bawah target' ((Get-Item "$dir\miring-kecil.jpg").Length -le 30000) (Get-Item "$dir\miring-kecil.jpg").Length
   Stop-App
+  function Tutup-Sendiri { $t = Get-Date; while (Get-Process PDF-Reducer -ErrorAction SilentlyContinue) { if (((Get-Date) - $t).TotalSeconds -gt 25) { return $false }; Get-Process PDF-Reducer -ErrorAction SilentlyContinue | % { if ($_.MainWindowHandle -ne 0) { $script:jendela = $true } }; Start-Sleep -m 100 }; $true }
+  Set-Content "$dir\rusak.pdf" 'bukan pdf'
+  Start-Process $app -ArgumentList '--kecilkan', "`"$dir\rusak.pdf`""; Start-Sleep 1
+  Check 'file rusak: menutup sendiri' (Tutup-Sendiri)
   foreach ($i in 1..8) { Copy-Item tes\contoh\dokumen.pdf "$dir\berkas $i.pdf" }
   foreach ($i in 1..8) { Start-Process $app -ArgumentList '--kecilkan', "`"$dir\berkas $i.pdf`"" }
   $t = Get-Date; while (@(Get-ChildItem "$dir\berkas *-kecil.pdf").Count -lt 8 -and ((Get-Date) - $t).TotalSeconds -lt 30) { Start-Sleep -m 100 }
   Check 'delapan file sekaligus' (@(Get-ChildItem "$dir\berkas *-kecil.pdf").Count -eq 8) @(Get-ChildItem "$dir\berkas *-kecil.pdf").Count
   Start-Sleep 2
-  Check 'cukup satu jendela' (@(Get-Process PDF-Reducer).Count -eq 1) @(Get-Process PDF-Reducer).Count
-  Stop-App
+  Check 'cukup satu proses' (@(Get-Process PDF-Reducer).Count -eq 1) @(Get-Process PDF-Reducer).Count
+  Check 'selesai lalu menutup sendiri' (Tutup-Sendiri)
+  Check 'tidak pernah membuka jendela' (-not $jendela)
   $p = Start-Process $app -PassThru; [void](Wait-Name $p 'Pilih file')
   Click $p 'Tampilkan di menu klik kanan Windows'
   Check 'menu dihapus' ((Wait-Name $p 'Menu klik kanan dihapus.') -and -not (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.pdf\shell\PDFReducer'))
