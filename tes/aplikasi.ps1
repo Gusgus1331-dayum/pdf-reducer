@@ -49,12 +49,12 @@ try {
   Check 'selesai mengecilkan' (Wait-Name $p 'Buka folder hasil')
   Check 'hasil ada' ((Test-Path "$dir\miring-kecil.jpg") -and (Test-Path "$dir\dokumen-kecil.pdf"))
   Check 'tidak menawarkan rilis kosong' ((Names $p) -contains 'Cek versi baru')
-  foreach ($i in 1..3) {
+  foreach ($i in 1..5) {
     Click $p 'Cek versi baru' 220
     Check "cek manual $i" (Wait-Name $p 'Ini sudah versi terbaru.' 20) ((Names $p) -join ' | ')
     Click $p 'Kosongkan daftar' 130; Start-Sleep -m 300
     Click $p 'Cara pakai' 80; Check "panduan $i" (Wait-Name $p '1. Masukkan file' 5); Click $p 'Kembali'; Start-Sleep -m 300
-    if ($i -lt 3) { Stop-App; $p = Start-Process $app -ArgumentList "`"$dir\miring.jpg`"" -PassThru; [void](Wait-Name $p 'Kecilkan file') }
+    if ($i -lt 5) { Stop-App; $p = Start-Process $app -ArgumentList "`"$dir\miring.jpg`"" -PassThru; [void](Wait-Name $p 'Kecilkan file') }
   }
   Stop-App
 

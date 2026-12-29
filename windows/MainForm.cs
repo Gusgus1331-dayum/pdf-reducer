@@ -35,7 +35,7 @@ namespace PdfReducer
         readonly Panel guide = new Panel();
         string folder = "", lastFolder;
         volatile bool cancel;
-        bool working, closing, checking, upgrading;
+        bool working, closing, checking, asked, upgrading;
         NewVersion newer;
 
         public MainForm(string[] args)
@@ -217,7 +217,7 @@ namespace PdfReducer
             go.Enabled = !upgrading && (working || !any || n > 0 || AnyOutput());
             add.Visible = clear.Visible = any && !working && !guide.Visible;
             foreach (var t in tiles) t.Enabled = !working;
-            update.Enabled = !working && !checking && !upgrading;
+            update.Enabled = !working && !upgrading;
             same.Enabled = other.Enabled = pick.Enabled = !working;
             other.Text = folder == "" ? "Folder lain" : folder;
             list.Cursor = any ? Cursors.Default : Cursors.Hand;
@@ -320,11 +320,12 @@ namespace PdfReducer
             });
         }
         // ---- versi baru ----
-        void CheckUpdate(bool asked)
+        void CheckUpdate(bool byUser)
         {
+            // Klik saat pengecekan otomatis masih jalan tetap dijawab.
+            if (byUser) { asked = true; status.Text = "Mengecek versi baru"; }
             if (checking) return;
-            checking = true; update.Enabled = false;
-            if (asked) status.Text = "Mengecek versi baru";
+            checking = true;
             new Thread(() =>
             {
                 Updater.CleanUp();
@@ -333,9 +334,10 @@ namespace PdfReducer
                 catch (Exception) { failed = true; } // tanpa internet aplikasi tetap jalan seperti biasa
                 Ui(() =>
                 {
-                    checking = false; newer = v; update.Enabled = !working;
+                    checking = false; newer = v;
                     if (v != null) { update.Text = "Update ke versi " + v.Number; update.Font = Theme.Font(9.75f, true); }
                     if (asked) status.Text = failed ? "Tidak bisa mengecek versi. Periksa internet." : v != null ? "Versi " + v.Number + " tersedia." : "Ini sudah versi terbaru.";
+                    asked = false;
                 });
             }) { IsBackground = true }.Start();
         }
