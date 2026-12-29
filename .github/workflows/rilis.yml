@@ -1,0 +1,19 @@
+name: Cek rilis
+on:
+  release:
+    types: [published, edited]
+  push:
+    branches: [main]
+    paths: ['tes/rilis.ps1', '.github/workflows/rilis.yml']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - shell: powershell
+        run: ./tes/rilis.ps1

@@ -2,7 +2,7 @@ name: Tes aplikasi Windows
 on:
   push:
     branches: [main]
-    paths: ['windows/**', 'tes/**', 'PDF-Reducer.exe', '.github/workflows/tes.yml']
+    paths: ['windows/**', 'tes/**', '!tes/rilis.ps1', 'PDF-Reducer.exe', '.github/workflows/tes.yml']
 permissions:
   contents: read
 jobs:
