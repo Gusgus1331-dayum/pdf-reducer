@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>7.3</LangVersion>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../windows/PdfFile.cs;../windows/Reducer.cs;../windows/Photo.cs" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+</Project>

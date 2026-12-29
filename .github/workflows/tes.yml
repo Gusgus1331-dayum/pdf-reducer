@@ -1,0 +1,26 @@
+name: Tes aplikasi Windows
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', 'tes/**', 'PDF-Reducer.exe', '.github/workflows/tes.yml']
+permissions:
+  contents: read
+jobs:
+  tes:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          dotnet build windows -c Release -o out
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet build windows -c Release -o out-baru -p:Version=9.9.9
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet build tes -c Release -o out-tes
+      - name: Mesin
+        run: ./out-tes/Tes.exe tes/contoh
+      - name: Aplikasi dan update
+        if: always()
+        shell: powershell
+        run: ./tes/aplikasi.ps1 -Exe out\PDF-Reducer.exe -Baru out-baru\PDF-Reducer.exe

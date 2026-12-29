@@ -36,6 +36,8 @@ namespace PdfReducer
         {
             byte[] bytes = File.ReadAllBytes(input);
             var r = new ReduceResult { Before = bytes.Length };
+            string temp = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
+            if (Photo.Is(input)) return GoPhoto(r, bytes, input, folder, temp, level);
             pdf = new PdfFile(bytes);
             pdf.Retry(Collect);
             maxLong = Math.Max(1, (int)Math.Min(20000, pdf.LongestSide / 72 * Dpi[(int)level]));
@@ -43,7 +45,6 @@ namespace PdfReducer
             r.Signed = signed;
             int pages = pdf.Pages;
 
-            string temp = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
                 using (var o = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) r.Images = Write(o);
@@ -52,17 +53,32 @@ namespace PdfReducer
                 if (r.After >= r.Before * 0.99) return r;
                 // Baca ulang hasilnya sebelum diberikan ke pengguna.
                 if (new PdfFile(File.ReadAllBytes(temp)).Pages != pages) throw new PdfBrokenException("verify");
-                r.Output = MoveToFree(temp, folder, Path.GetFileNameWithoutExtension(input) + "-kecil");
+                r.Output = MoveToFree(temp, folder, Path.GetFileNameWithoutExtension(input) + "-kecil", ".pdf");
+                return r;
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+        ReduceResult GoPhoto(ReduceResult r, byte[] bytes, string input, string folder, string temp, Level level)
+        {
+            string extension;
+            byte[] small = Photo.Shrink(bytes, level, out extension);
+            if (cancelled()) throw new OperationCanceledException();
+            r.After = small.Length;
+            if (r.After >= r.Before * 0.99) return r;
+            try
+            {
+                File.WriteAllBytes(temp, small);
+                r.Output = MoveToFree(temp, folder, Path.GetFileNameWithoutExtension(input) + "-kecil", extension);
                 return r;
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
         // File yang sudah ada tidak pernah ditimpa.
-        static string MoveToFree(string temp, string folder, string name)
+        static string MoveToFree(string temp, string folder, string name, string extension)
         {
             for (int i = 1; ; i++)
             {
-                string path = Path.Combine(folder, name + (i == 1 ? "" : " (" + i + ")") + ".pdf");
+                string path = Path.Combine(folder, name + (i == 1 ? "" : " (" + i + ")") + extension);
                 if (File.Exists(path)) continue;
                 try { File.Move(temp, path); return path; }
                 catch (IOException) { if (!File.Exists(path)) throw; }
@@ -349,22 +365,33 @@ namespace PdfReducer
         {
             double scale = Math.Min(1, (double)maxLong / Math.Max(img.Width, img.Height));
             tw = Math.Max(1, (int)Math.Round(img.Width * scale)); th = Math.Max(1, (int)Math.Round(img.Height * scale));
-            using (var small = new Bitmap(tw, th, PixelFormat.Format24bppRgb))
-            using (var par = new EncoderParameters(1))
+            using (Bitmap small = Resize(img, tw, th, PixelFormat.Format24bppRgb))
             using (var o = new MemoryStream())
             {
-                using (Graphics g = Graphics.FromImage(small))
-                using (var edge = new ImageAttributes())
-                {
-                    edge.SetWrapMode(WrapMode.TileFlipXY); // tanpa ini muncul garis tipis di tepi foto
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    g.InterpolationMode = scale < 1 ? InterpolationMode.HighQualityBicubic : InterpolationMode.NearestNeighbor;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.DrawImage(img, new Rectangle(0, 0, tw, th), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, edge);
-                }
-                par.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
-                small.Save(o, Jpeg, par);
+                SaveJpeg(small, o, quality);
                 return o.ToArray();
+            }
+        }
+        public static Bitmap Resize(Image img, int w, int h, PixelFormat format)
+        {
+            var small = new Bitmap(w, h, format);
+            using (Graphics g = Graphics.FromImage(small))
+            using (var edge = new ImageAttributes())
+            {
+                edge.SetWrapMode(WrapMode.TileFlipXY); // tanpa ini muncul garis tipis di tepi foto
+                g.CompositingMode = CompositingMode.SourceCopy;
+                g.InterpolationMode = w < img.Width || h < img.Height ? InterpolationMode.HighQualityBicubic : InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(img, new Rectangle(0, 0, w, h), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, edge);
+            }
+            return small;
+        }
+        public static void SaveJpeg(Bitmap b, Stream o, long quality)
+        {
+            using (var par = new EncoderParameters(1))
+            {
+                par.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                b.Save(o, Jpeg, par);
             }
         }
 

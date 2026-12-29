@@ -22,7 +22,7 @@ namespace PdfReducer
 
     sealed class MainForm : Form
     {
-        const string Home = "https://github.com/Gusgus1331-dayum/pdf-reducer";
+        const string Updated = "--diperbarui";
         static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
         static readonly string SettingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PDF Reducer", "settings.txt");
 
@@ -35,7 +35,8 @@ namespace PdfReducer
         readonly Panel guide = new Panel();
         string folder = "", lastFolder;
         volatile bool cancel;
-        bool working, closing;
+        bool working, closing, checking, upgrading;
+        NewVersion newer;
 
         public MainForm(string[] args)
         {
@@ -49,13 +50,13 @@ namespace PdfReducer
             ClientSize = new Size(Theme.Px(440), Theme.Px(620));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
 
-            Heading("Kecilkan ukuran PDF", 24, 18, 280, 14f);
+            Heading("Kecilkan PDF dan foto", 24, 18, 280, 14f);
             help = Link("Cara pakai", 316, 24, 100, true);
             help.LinkClicked += (s, e) => ShowGuide(true);
 
             Place(list, 24, 62, 392, 192);
             list.ItemHeight = Theme.Px(50); list.AllowDrop = true; list.Cursor = Cursors.Hand;
-            list.AccessibleName = "Daftar PDF";
+            list.AccessibleName = "Daftar file";
             list.MouseClick += (s, e) => { if (list.Items.Count == 0) Browse(); };
             list.KeyDown += (s, e) =>
             {
@@ -69,7 +70,7 @@ namespace PdfReducer
                 c.DragLeave += (s, e) => list.Over = false;
                 c.DragDrop += (s, e) => { list.Over = false; AddFiles((string[])e.Data.GetData(DataFormats.FileDrop)); };
             }
-            add = Link("Tambah PDF", 24, 260, 120, false); add.LinkClicked += (s, e) => Browse();
+            add = Link("Tambah file", 24, 260, 120, false); add.LinkClicked += (s, e) => Browse();
             clear = Link("Kosongkan daftar", 266, 260, 150, true); clear.LinkClicked += (s, e) => { list.Items.Clear(); Sync(); };
 
             Heading("Seberapa kecil?", 24, 294, 300, 9.75f);
@@ -93,18 +94,19 @@ namespace PdfReducer
             Place(go, 24, 500, 392, 46); go.Font = Theme.Font(11f, true);
             go.Click += (s, e) => Go();
             Place(status, 24, 554, 392, 22); status.ForeColor = Theme.Soft; status.AutoEllipsis = true;
-            var version = new Version(Application.ProductVersion);
-            var v = new Label { Text = "Versi " + version.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 588, 150, 20);
-            update = Link("Cek versi baru", 266, 588, 150, true); update.Font = Theme.Font(8.25f);
-            update.LinkClicked += (s, e) => Open(Home);
+            var v = new Label { Text = "Versi " + Updater.Current.ToString(3), ForeColor = Theme.Soft, Font = Theme.Font(8.25f) }; Place(v, 24, 588, 150, 20);
+            update = Link("Cek versi baru", 176, 588, 240, true); update.Font = Theme.Font(8.25f);
+            update.LinkClicked += (s, e) => { if (newer != null) Upgrade(); else CheckUpdate(true); };
 
             BuildGuide();
             LoadSettings();
             // Dipasang setelah pengaturan dimuat supaya tidak langsung terpicu.
             foreach (var t in tiles) t.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) Changed(); };
             other.CheckedChanged += (s, e) => { if (other.Checked && folder == "" && !PickFolder()) same.Checked = true; Changed(); };
-            AddFiles(args);
+            AddFiles(Array.FindAll(args, a => a != Updated));
             Sync();
+            if (Array.IndexOf(args, Updated) >= 0) status.Text = "Aplikasi sudah diperbarui ke versi " + Updater.Current.ToString(3) + ".";
+            Shown += (s, e) => CheckUpdate(false);
         }
 
         // ---- penyusun tampilan ----
@@ -132,10 +134,10 @@ namespace PdfReducer
             guide.BackColor = Color.White; guide.Visible = false; guide.AutoScroll = true;
             Heading("Cara pakai", 24, 18, 280, 14f, guide);
             string[,] steps = {
-                { "1. Masukkan PDF", "Tarik file PDF ke kotak di jendela utama, atau klik kotaknya. Boleh beberapa file sekaligus." },
+                { "1. Masukkan file", "Tarik PDF atau foto (JPG, PNG, BMP) ke kotak di jendela utama, atau klik kotaknya. Boleh beberapa file sekaligus." },
                 { "2. Pilih seberapa kecil", "Sedang cocok untuk kebanyakan file. Pilih Ringan kalau mau dicetak, Maksimal kalau ukurannya harus sekecil mungkin." },
                 { "3. Pilih tempat simpan", "Hasil bisa disimpan di folder file asli atau di folder pilihanmu. Pilihan ini diingat untuk berikutnya." },
-                { "4. Klik Kecilkan PDF", "Hasilnya jadi file baru berakhiran \"-kecil\". File aslimu tidak diubah." },
+                { "4. Klik Kecilkan file", "Hasilnya jadi file baru berakhiran \"-kecil\". File aslimu tidak diubah." },
             };
             int y = 66;
             for (int i = 0; i < 4; i++)
@@ -145,7 +147,7 @@ namespace PdfReducer
                 y += 88;
             }
             Heading("Perlu diketahui", 24, y + 4, 392, 10f, guide);
-            Place(new Label { ForeColor = Theme.Soft, Text = "PDF yang isinya hanya teks biasanya cuma mengecil sedikit. PDF berkata sandi harus dibuka kuncinya dulu. Semua diproses di komputer ini, tanpa internet." }, 21, y + 26, 395, 60, guide);
+            Place(new Label { ForeColor = Theme.Soft, Text = "PDF yang isinya hanya teks biasanya cuma mengecil sedikit. PDF berkata sandi harus dibuka kuncinya dulu. File kamu tidak dikirim ke mana pun. Internet hanya dipakai untuk mengecek versi baru di GitHub." }, 21, y + 26, 395, 60, guide);
             var back = new FlatBtn { Primary = true, Text = "Kembali", Font = Theme.Font(11f, true) };
             back.Click += (s, e) => ShowGuide(false);
             Place(back, 24, 536, 392, 46, guide);
@@ -173,7 +175,7 @@ namespace PdfReducer
         }
         void Browse()
         {
-            using (var d = new OpenFileDialog { Multiselect = true, Filter = "File PDF|*.pdf", Title = "Pilih PDF" })
+            using (var d = new OpenFileDialog { Multiselect = true, Filter = "PDF dan foto|*.pdf;*.jpg;*.jpeg;*.png;*.bmp", Title = "Pilih PDF atau foto" })
                 if (d.ShowDialog(this) == DialogResult.OK) AddFiles(d.FileNames);
         }
         void AddFiles(string[] paths)
@@ -184,12 +186,12 @@ namespace PdfReducer
                 bool have = false;
                 foreach (Item i in list.Items) have |= string.Equals(i.Path, p, StringComparison.OrdinalIgnoreCase);
                 if (have) continue;
-                if (!p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || !File.Exists(p)) { skipped++; continue; }
+                if (!(p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || Photo.Is(p)) || !File.Exists(p)) { skipped++; continue; }
                 long size = new FileInfo(p).Length;
                 list.Items.Add(new Item { Path = Path.GetFullPath(p), Name = Path.GetFileName(p), Size = size, Detail = Human(size) });
             }
             Sync();
-            if (skipped > 0) status.Text = skipped + " file dilewati karena bukan PDF.";
+            if (skipped > 0) status.Text = skipped + " file dilewati. Yang bisa: PDF, JPG, PNG, BMP.";
         }
         // Pilihan berubah: file yang sudah selesai boleh dikerjakan lagi.
         void Changed()
@@ -211,10 +213,11 @@ namespace PdfReducer
         {
             int n = Todo().Count;
             bool any = list.Items.Count > 0;
-            go.Text = working ? "Batalkan" : !any ? "Pilih PDF" : n > 0 || !AnyOutput() ? (n > 1 ? "Kecilkan " + n + " PDF" : "Kecilkan PDF") : "Buka folder hasil";
-            go.Enabled = working || !any || n > 0 || AnyOutput();
+            go.Text = working ? "Batalkan" : !any ? "Pilih file" : n > 0 || !AnyOutput() ? (n > 1 ? "Kecilkan " + n + " file" : "Kecilkan file") : "Buka folder hasil";
+            go.Enabled = !upgrading && (working || !any || n > 0 || AnyOutput());
             add.Visible = clear.Visible = any && !working && !guide.Visible;
             foreach (var t in tiles) t.Enabled = !working;
+            update.Enabled = !working && !checking && !upgrading;
             same.Enabled = other.Enabled = pick.Enabled = !working;
             other.Text = folder == "" ? "Folder lain" : folder;
             list.Cursor = any ? Cursors.Default : Cursors.Hand;
@@ -259,6 +262,7 @@ namespace PdfReducer
         // ---- kerja ----
         void Go()
         {
+            if (upgrading) return;
             if (working) { cancel = true; go.Enabled = false; status.Text = "Membatalkan"; return; }
             if (list.Items.Count == 0) { Browse(); return; }
             List<Item> todo = Todo();
@@ -294,7 +298,8 @@ namespace PdfReducer
                 catch (UnauthorizedAccessException) { failed = true; detail = "Tidak boleh menyimpan di folder ini. Pilih folder lain"; }
                 catch (OutOfMemoryException) { failed = true; detail = "Terlalu besar untuk memori komputer ini"; }
                 catch (IOException e) { failed = true; detail = e is FileNotFoundException || e is DirectoryNotFoundException ? "File atau foldernya tidak ditemukan" : "Gagal dibaca atau disimpan. Cek sisa ruang disk"; }
-                catch (Exception) { failed = true; detail = "PDF ini rusak atau tidak bisa dibaca"; }
+                catch (PhotoUnsupportedException) { failed = true; detail = "Foto CMYK atau foto yang sangat besar belum didukung"; }
+                catch (Exception) { failed = true; detail = "File ini rusak atau tidak bisa dibaca"; }
                 if (failed) bad++;
                 Ui(() =>
                 {
@@ -313,6 +318,46 @@ namespace PdfReducer
                 if (!cancel && bad > 0) status.Text += " " + bad + " file gagal, lihat daftarnya.";
                 if (closing) Close();
             });
+        }
+        // ---- versi baru ----
+        void CheckUpdate(bool asked)
+        {
+            if (checking) return;
+            checking = true; update.Enabled = false;
+            if (asked) status.Text = "Mengecek versi baru";
+            new Thread(() =>
+            {
+                Updater.CleanUp();
+                NewVersion v = null; bool failed = false;
+                try { v = Updater.Find(); }
+                catch (Exception) { failed = true; } // tanpa internet aplikasi tetap jalan seperti biasa
+                Ui(() =>
+                {
+                    checking = false; newer = v; update.Enabled = !working;
+                    if (v != null) { update.Text = "Update ke versi " + v.Number; update.Font = Theme.Font(9.75f, true); }
+                    if (asked) status.Text = failed ? "Tidak bisa mengecek versi. Periksa internet." : v != null ? "Versi " + v.Number + " tersedia." : "Ini sudah versi terbaru.";
+                });
+            }) { IsBackground = true }.Start();
+        }
+        void Upgrade()
+        {
+            upgrading = true; Sync();
+            status.Text = "Mengunduh versi " + newer.Number;
+            new Thread(() =>
+            {
+                string error = null;
+                try { Updater.Install(newer); }
+                catch (UnauthorizedAccessException) { error = "Folder aplikasi terkunci. Pindahkan aplikasinya, misalnya ke Dokumen."; }
+                catch (InvalidDataException) { error = "File versi baru di GitHub belum benar. Coba lagi nanti."; }
+                catch (Exception) { error = "Update gagal. Periksa internet, lalu coba lagi."; }
+                Ui(() =>
+                {
+                    if (error == null)
+                        try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Updated) { UseShellExecute = false }).Dispose(); Close(); return; }
+                        catch (System.ComponentModel.Win32Exception) { error = "Versi baru sudah terpasang. Tutup lalu buka lagi aplikasinya."; }
+                    upgrading = false; Sync(); status.Text = error;
+                });
+            }) { IsBackground = true }.Start();
         }
         void Ui(Action a) { try { BeginInvoke(a); } catch (InvalidOperationException) { } }
 

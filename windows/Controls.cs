@@ -104,7 +104,7 @@ namespace PdfReducer
             {
                 Theme.Box(g, ClientRectangle, over ? Theme.Pale : Color.White, over ? Theme.Green : Theme.Soft, over ? Theme.Px(2) : 1, true);
                 int mid = Height / 2;
-                Theme.Text(g, "Taruh PDF di sini", big, new Rectangle(0, mid - Theme.Px(26), Width, Theme.Px(26)), Theme.Ink, TextFormatFlags.HorizontalCenter);
+                Theme.Text(g, "Taruh PDF atau foto di sini", big, new Rectangle(0, mid - Theme.Px(26), Width, Theme.Px(26)), Theme.Ink, TextFormatFlags.HorizontalCenter);
                 Theme.Text(g, "atau klik untuk memilih file", Font, new Rectangle(0, mid + Theme.Px(4), Width, Theme.Px(22)), Theme.Soft, TextFormatFlags.HorizontalCenter);
                 return;
             }

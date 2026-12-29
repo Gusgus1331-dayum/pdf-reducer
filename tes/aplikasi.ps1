@@ -1,0 +1,72 @@
+# Menjalankan aplikasi sungguhan: mengecilkan file, lalu memperbarui diri. Hanya untuk mesin tes (mengubah hosts dan sertifikat).
+param($Exe, $Baru)
+$ErrorActionPreference = 'Stop'
+if (-not $env:GITHUB_ACTIONS) { throw 'Skrip ini mengubah hosts dan sertifikat, jadi hanya untuk GitHub Actions.' }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}'
+$A = [Windows.Automation.AutomationElement]
+$script:gagal = 0
+function Check($what, $ok, $info = '') { if ($ok) { "ok    $what $info" } else { "GAGAL $what $info"; "::error::$what $info"; $script:gagal++ } }
+function Names($p) { $p.Refresh(); if ($p.HasExited -or -not $p.MainWindowHandle) { return @() }; @($A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name }) }
+function Wait-Name($p, $name, $sec = 20) { $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt $sec) { try { if ((Names $p) -like $name) { return $true } } catch {}; Start-Sleep -m 100 }; $false }
+function Click($p, $name, $x) {
+  $e = $A::FromHandle($p.MainWindowHandle).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name))
+  while (-not $e.Current.NativeWindowHandle) { $e = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($e) }
+  $h = [IntPtr]$e.Current.NativeWindowHandle
+  if ($x) { $at = [IntPtr]($x + (8 -shl 16)); foreach ($m in 0x200, 0x201, 0x202) { [void][W]::PostMessage($h, $m, [IntPtr][int]($m -eq 0x201), $at) } }
+  else { [void][W]::PostMessage($h, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) }
+}
+function Stop-App { Get-Process PDF-Reducer -ErrorAction SilentlyContinue | % { $_.Kill(); $_.WaitForExit() } }
+
+$dir = Join-Path $env:RUNNER_TEMP 'aplikasi'; $srv = Join-Path $env:RUNNER_TEMP 'server'; mkdir $dir, $srv | Out-Null
+$app = Join-Path $dir 'PDF-Reducer.exe'; Copy-Item $Exe $app; Copy-Item tes\contoh\miring.jpg, tes\contoh\dokumen.pdf $dir
+
+$cert = New-SelfSignedCertificate -DnsName github.com -CertStoreLocation Cert:\LocalMachine\My
+$pw = ConvertTo-SecureString tes -AsPlainText -Force
+Export-PfxCertificate $cert "$srv\c.pfx" -Password $pw | Out-Null
+Import-PfxCertificate "$srv\c.pfx" Cert:\LocalMachine\Root -Password $pw | Out-Null
+$ErrorActionPreference = 'Continue'
+& 'C:\Program Files\Git\usr\bin\openssl.exe' pkcs12 -in "$srv\c.pfx" -out "$srv\cert.pem" -nodes -passin pass:tes 2>$null
+$ErrorActionPreference = 'Stop'
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"; $asli = Get-Content $hosts -Raw
+Add-Content $hosts "`r`n127.0.0.1 github.com"
+$py = Start-Process python -ArgumentList 'tes\server.py', $srv -PassThru -NoNewWindow
+try {
+  Start-Sleep 2
+  # 1. rilis tanpa .exe: tidak menawarkan update. Sekaligus mengecilkan foto dan PDF.
+  $p = Start-Process $app -ArgumentList "`"$dir\miring.jpg`" `"$dir\dokumen.pdf`"" -PassThru
+  Check 'jendela terbuka' (Wait-Name $p 'Kecilkan 2 file')
+  Start-Sleep 3; $p.Refresh()
+  "::notice::RAM diam $([int]($p.WorkingSet64/1MB)) MB"
+  Click $p 'Kecilkan 2 file'
+  Check 'selesai mengecilkan' (Wait-Name $p 'Buka folder hasil')
+  Check 'hasil ada' ((Test-Path "$dir\miring-kecil.jpg") -and (Test-Path "$dir\dokumen-kecil.pdf"))
+  Check 'tidak menawarkan rilis kosong' ((Names $p) -contains 'Cek versi baru')
+  Click $p 'Cek versi baru' 220
+  Check 'cek manual' (Wait-Name $p 'Ini sudah versi terbaru.')
+  Stop-App
+
+  # 2. isi rilis salah: aplikasi lama harus tetap utuh
+  Copy-Item $Exe "$srv\rilis.exe"; $hash = (Get-FileHash $app).Hash
+  $p = Start-Process $app -PassThru
+  Check 'tulisan update muncul' (Wait-Name $p 'Update ke versi 9.9.9')
+  Click $p 'Update ke versi 9.9.9' 220
+  Check 'rilis salah ditolak' (Wait-Name $p 'File versi baru di GitHub belum benar*')
+  Check 'aplikasi lama utuh' ((Get-FileHash $app).Hash -eq $hash -and -not (Test-Path "$app.baru"))
+  Stop-App
+
+  # 3. update sungguhan
+  Copy-Item $Baru "$srv\rilis.exe" -Force
+  $p = Start-Process $app -PassThru
+  [void](Wait-Name $p 'Update ke versi 9.9.9')
+  Click $p 'Update ke versi 9.9.9' 220
+  Check 'versi lama menutup' ($p.WaitForExit(20000))
+  $q = Get-Process PDF-Reducer -ErrorAction SilentlyContinue | select -First 1
+  Check 'versi baru terbuka' ($q -and (Wait-Name $q 'Aplikasi sudah diperbarui ke versi 9.9.9.'))
+  Check 'file sudah baru' ((Get-FileHash $app).Hash -eq (Get-FileHash $Baru).Hash)
+  Start-Sleep 2
+  Check 'file lama dibersihkan' (-not (Test-Path "$app.lama") -and -not (Test-Path "$app.baru"))
+}
+catch { "::error::$($_.Exception.Message) baris $($_.InvocationInfo.ScriptLineNumber)"; $script:gagal++ }
+finally { Stop-App; $py.Kill(); [IO.File]::WriteAllText($hosts, $asli) }
+exit $script:gagal
