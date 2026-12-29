@@ -415,7 +415,7 @@ namespace PdfReducer
         }
 
         // PDF mengabaikan rotasi EXIF dan profil warna di dalam JPEG, jadi keduanya dibuang.
-        static byte[] CleanJpeg(byte[] b, int components)
+        public static byte[] CleanJpeg(byte[] b, int components)
         {
             if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8) return null;
             var o = new MemoryStream(b.Length); o.Write(b, 0, 2);

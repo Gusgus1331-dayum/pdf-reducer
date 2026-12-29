@@ -23,10 +23,11 @@ namespace PdfReducer
         /// PNG transparan tetap PNG. Selain itu hasilnya JPG.
         public static byte[] Shrink(byte[] data, Level level, out string extension)
         {
+            if (Reducer.CleanJpeg(data, 4) != null) throw new PhotoUnsupportedException(); // empat kanal: CMYK
             using (var ms = new MemoryStream(data))
             using (Image img = Image.FromStream(ms, true, true)) // true: profil warna diterapkan, jadi warna tidak bergeser
             {
-                if ((img.Flags & (int)(ImageFlags.ColorSpaceCmyk | ImageFlags.ColorSpaceYcck)) != 0 || (long)img.Width * img.Height > 200000000) throw new PhotoUnsupportedException();
+                if ((long)img.Width * img.Height > 200000000) throw new PhotoUnsupportedException();
                 double scale = Math.Min(1, (double)LongSide[(int)level] / Math.Max(img.Width, img.Height));
                 int w = Math.Max(1, (int)Math.Round(img.Width * scale)), h = Math.Max(1, (int)Math.Round(img.Height * scale));
                 bool jpeg = img.RawFormat.Guid == ImageFormat.Jpeg.Guid;
