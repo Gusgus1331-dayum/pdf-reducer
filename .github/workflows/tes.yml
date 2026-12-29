@@ -20,7 +20,7 @@ jobs:
           dotnet build tes -c Release -o out-tes
       - name: Mesin
         run: ./out-tes/Tes.exe tes/contoh
-      - name: Aplikasi dan update
+      - name: Aplikasi yang dibagikan dan update
         if: always()
         shell: powershell
-        run: ./tes/aplikasi.ps1 -Exe out\PDF-Reducer.exe -Baru out-baru\PDF-Reducer.exe
+        run: ./tes/aplikasi.ps1 -Exe PDF-Reducer.exe -Baru out-baru\PDF-Reducer.exe
