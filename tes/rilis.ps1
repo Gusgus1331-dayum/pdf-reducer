@@ -1,5 +1,6 @@
 # Memastikan aplikasi lama benar-benar bisa update dari rilis terbaru di GitHub.
 $ErrorActionPreference = 'Stop'
+trap { "::error::$($_.Exception.Message) baris $($_.InvocationInfo.ScriptLineNumber)"; exit 1 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}'
 $A = [Windows.Automation.AutomationElement]
@@ -12,7 +13,7 @@ foreach ($m in 'HEAD', 'GET') {
 $p = Start-Process $app -PassThru; $e = $null; $t = Get-Date
 while (-not $e -and ((Get-Date) - $t).TotalSeconds -lt 40) {
   Start-Sleep -m 200; $p.Refresh()
-  if ($p.MainWindowHandle) { $e = $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ? { $_.Current.Name -like 'Update ke versi*' } | select -First 1 }
+  if ($p.MainWindowHandle) { try { $e = $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ? { $_.Current.Name -like 'Update ke versi*' } | select -First 1 } catch { $e = $null } } # jendela belum siap
 }
 if (-not $e) { '::error::Versi 2.1.0 tidak menawarkan update. Pastikan PDF-Reducer.exe dilampirkan di rilis.'; Stop-Process $p -Force; exit 1 }
 "::notice::$($e.Current.Name)"
