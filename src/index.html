@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- connect-src 'none': halaman ini tidak bisa mengirim file ke internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob: 'self'; style-src 'unsafe-inline'; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>PDF Reducer</title>
+<meta name="description" content="Kecilkan ukuran file PDF langsung di HP atau komputer, tanpa internet.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#cfe3dc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17332d" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>/*STYLE*/</style>
+</head>
+<body data-state="empty">
+<main>
+  <section class="stage" aria-label="File PDF">
+    <div class="ghost">
+      <div class="sheet" id="sheet" aria-hidden="true">
+        <i></i><i></i><i></i><b></b><i></i><i></i><i></i><i></i>
+      </div>
+      <p class="hint">Taruh PDF di sini</p>
+    </div>
+    <p class="sizes" id="sizes"></p>
+  </section>
+
+  <section class="panel">
+    <header>
+      <h1>Kecilkan ukuran PDF</h1>
+      <p>Semua diproses di perangkat ini. File kamu tidak dikirim ke mana pun.</p>
+    </header>
+
+    <input type="file" id="file" accept="application/pdf,.pdf" class="sr" tabindex="-1" aria-hidden="true">
+    <div class="picked" id="picked" hidden>
+      <span id="name"></span>
+      <button type="button" class="link" id="change">Ganti file</button>
+    </div>
+
+    <fieldset id="levels" hidden>
+      <legend>Seberapa kecil?</legend>
+      <label><input type="radio" name="level" value="ringan"><span><strong>Ringan</strong> Foto tetap tajam, cocok untuk dicetak</span></label>
+      <label><input type="radio" name="level" value="sedang" checked><span><strong>Sedang</strong> Pas untuk email dan WhatsApp</span></label>
+      <label><input type="radio" name="level" value="maksimal"><span><strong>Maksimal</strong> File paling kecil, foto terlihat lebih buram</span></label>
+    </fieldset>
+
+    <div id="working" hidden>
+      <label for="bar">Mengecilkan PDF</label>
+      <progress id="bar"></progress>
+    </div>
+
+    <p id="message" role="status"></p>
+
+    <div class="actions">
+      <button type="button" class="main" id="go">Pilih PDF</button>
+      <button type="button" class="second" id="share" hidden>Bagikan</button>
+      <button type="button" class="second" id="cancel" hidden>Batalkan</button>
+    </div>
+
+    <footer id="offline" hidden>
+      <a href="index.html" download="pdf-reducer.html">Unduh aplikasi ini</a> untuk dipakai tanpa internet.
+    </footer>
+  </section>
+</main>
+<!--LICENSES-->
+<script type="text/plain" id="engine">/*ENGINE*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
