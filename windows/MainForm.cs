@@ -25,6 +25,26 @@ namespace PdfReducer
         }
     }
 
+    /// Timer bawaan WinForms tidak berbunyi selama jendelanya belum pernah tampil, jadi dipakai yang ini.
+    sealed class Delay : IDisposable
+    {
+        readonly System.Threading.Timer timer; readonly int wait; int turn;
+        public Delay(Control owner, int wait, Action action)
+        {
+            this.wait = wait;
+            timer = new System.Threading.Timer(_ =>
+            {
+                int mine = turn;
+                try { owner.BeginInvoke((Action)(() => { if (mine == turn) action(); })); }
+                catch (InvalidOperationException) { }
+            });
+        }
+        /// Mulai menunggu dari awal lagi.
+        public void Start() { turn++; timer.Change(wait, Timeout.Infinite); }
+        public void Stop() { turn++; timer.Change(Timeout.Infinite, Timeout.Infinite); }
+        public void Dispose() { timer.Dispose(); }
+    }
+
     sealed class MainForm : Form
     {
         const string Updated = "--diperbarui";
@@ -35,12 +55,11 @@ namespace PdfReducer
         readonly LevelTile[] tiles = new LevelTile[4];
         readonly ComboBox limit = new ComboBox();
         readonly CheckBox menu = new CheckBox();
-        readonly System.Windows.Forms.Timer auto = new System.Windows.Forms.Timer { Interval = 500 };
+        readonly Delay auto, leave;
         bool autoWaiting, autoRun;
         // Dari klik kanan: tanpa jendela, hasilnya diberitahukan lewat notifikasi.
         readonly bool quiet;
         readonly NotifyIcon tray = new NotifyIcon();
-        readonly System.Windows.Forms.Timer leave = new System.Windows.Forms.Timer { Interval = 7000 };
         readonly RadioButton same = new RadioButton(), other = new RadioButton();
         readonly FlatBtn go = new FlatBtn { Primary = true }, pick = new FlatBtn(), update = new FlatBtn { Link = true };
         readonly LinkLabel add, clear, help;
@@ -134,20 +153,18 @@ namespace PdfReducer
             // Dipasang setelah pengaturan dimuat supaya tidak langsung terpicu.
             foreach (var t in tiles) t.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) Changed(); };
             other.CheckedChanged += (s, e) => { if (other.Checked && folder == "" && !PickFolder()) same.Checked = true; Changed(); };
-            auto.Tick += (s, e) =>
+            auto = new Delay(this, 500, () =>
             {
-                auto.Stop();
                 if (working || upgrading) { autoWaiting = true; return; }
                 autoRun = true;
                 if (Todo().Count > 0) Go();
                 if (!working) Notify(); // tidak ada yang bisa dikerjakan: sebutkan alasannya
-            };
-            leave.Tick += (s, e) => { leave.Stop(); closing = true; Application.ExitThread(); };
+            });
+            leave = new Delay(this, 7000, () => { closing = true; Application.ExitThread(); });
             tray.Icon = Icon ?? SystemIcons.Application; tray.Text = "PDF Reducer";
             tray.BalloonTipClicked += (s, e) => { if (lastFolder != null) Open(lastFolder); };
             AddFiles(Array.FindAll(args, a => a != Updated && a != ExplorerMenu.Argument));
             Sync();
-            if (quick) auto.Start(); // beri waktu file lain yang dipilih bersamaan untuk ikut masuk
             Func<string, bool> accept = p =>
             {
                 try
@@ -155,13 +172,20 @@ namespace PdfReducer
                     return (bool)Invoke((Func<bool>)(() =>
                     {
                         if (closing || upgrading) return false;
-                        leave.Stop(); AddFiles(new[] { p }); auto.Stop(); auto.Start();
+                        leave.Stop(); AddFiles(new[] { p }); auto.Start();
                         return true;
                     }));
                 }
                 catch (InvalidOperationException) { return false; }
             };
-            if (quiet) { CreateHandle(); tray.Visible = true; gate.Listen(accept); CheckUpdate(false); }
+            if (quiet)
+            {
+                if (!IsHandleCreated) CreateHandle();
+                tray.Visible = true;
+                gate.Listen(accept);
+                auto.Start(); // beri waktu file lain yang dipilih bersamaan untuk ikut masuk
+                CheckUpdate(false);
+            }
             else Shown += (s, e) => gate.Listen(accept);
             if (Array.IndexOf(args, Updated) >= 0) status.Text = "Aplikasi sudah diperbarui ke versi " + Updater.Current.ToString(3) + ".";
             Shown += (s, e) => CheckUpdate(false);
