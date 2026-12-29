@@ -279,7 +279,7 @@ namespace PdfReducer
             {
                 string[] s = File.ReadAllLines(SettingsFile);
                 if (s.Length >= 3) { int.TryParse(s[0], out level); useFolder = s[1] == "folder"; if (Directory.Exists(s[2])) folder = s[2]; }
-                if (s.Length >= 4 && ParseLimit(s[3]) > 0) limit.Text = s[3];
+                if (s.Length >= 4 && ParseLimit(s[3]) > 0) { limit.SelectedIndex = -1; limit.Text = s[3]; } // tanpa -1, isian sendiri kembali ke pilihan pertama
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

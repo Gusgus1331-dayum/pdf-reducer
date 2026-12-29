@@ -64,6 +64,7 @@ try {
   Remove-Item "$dir\*-kecil*"
   $p = Start-Process $app -PassThru
   Check 'pilihan batas terlihat' (Wait-Name $p 'Maksimal per file')
+  Check 'batas isian sendiri diingat' ((Names $p) -contains '30 KB' -or ($A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | % { $v = $null; if ($_.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $v.Current.Value } }) -contains '30 KB')
   Click $p 'Tampilkan di menu klik kanan Windows'
   Check 'menu dipasang' (Wait-Name $p 'Siap. Klik kanan*')
   Stop-App
