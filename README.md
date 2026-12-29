@@ -1,8 +1,8 @@
 # PDF Reducer
 
-Mengecilkan ukuran PDF dan foto langsung di komputer. Ringan, bisa dipakai tanpa internet, dan file kamu tidak dikirim ke mana pun.
+Mengecilkan ukuran PDF dan foto langsung di komputer, atau PDF di HP. Ringan, bisa dipakai tanpa internet, dan file kamu tidak dikirim ke mana pun.
 
-**[Unduh untuk Windows](https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest/download/PDF-Reducer.exe)** (sekitar 80 KB, tanpa instalasi) | [Riwayat perubahan](CHANGELOG.md)
+**[Unduh untuk Windows](https://github.com/Gusgus1331-dayum/pdf-reducer/releases/latest/download/PDF-Reducer.exe)** (sekitar 80 KB, tanpa instalasi) | [Buka di HP](https://gusgus1331-dayum.github.io/pdf-reducer/) | [Riwayat perubahan](CHANGELOG.md)
 
 ## Cara pakai di Windows
 
@@ -51,12 +51,20 @@ Kalau ada versi baru, muncul tulisan **Update ke versi ...** di kanan bawah. Kli
 
 Hapus centang **Tampilkan di menu klik kanan Windows** dulu, lalu hapus `PDF-Reducer.exe`.
 
+## Cara pakai di HP
+
+Versi HP hanya untuk PDF, satu file sekali proses.
+
+1. Buka https://gusgus1331-dayum.github.io/pdf-reducer/
+2. Ketuk **Pilih PDF**, lalu pilih filenya.
+3. Pilih seberapa kecil, lalu ketuk **Kecilkan PDF**.
+4. Ketuk **Simpan PDF**.
+
+Supaya bisa dibuka seperti aplikasi, pilih **Tambahkan ke layar utama** di menu browser. Setelah dibuka sekali, halamannya bisa dipakai tanpa internet.
+
 ## Cara pakai di Mac dan Linux
 
-Versi browser ini hanya untuk PDF.
-
-1. Di halaman GitHub ini, klik **Code**, lalu **Download ZIP**.
-2. Ekstrak, lalu buka `index.html` di browser.
+Buka [halaman yang sama](https://gusgus1331-dayum.github.io/pdf-reducer/) di browser. Ini juga hanya untuk PDF.
 
 ## Tingkat kompresi
 
